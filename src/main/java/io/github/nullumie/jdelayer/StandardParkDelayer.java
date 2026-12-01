@@ -23,8 +23,11 @@ import java.util.concurrent.locks.LockSupport;
 /**
  * A {@link Delayer} implementation that suspends execution using {@link
  * LockSupport#parkNanos(long)}.
+ *
+ * @see AbstractDelayer
+ * @see Delayer
  */
-public class StandardParkDelayer extends AbstractDelayer {
+public final class StandardParkDelayer extends AbstractDelayer {
 
     /**
      * Constructs a new {@code StandardParkDelayer} bound to the specified thread.
@@ -39,6 +42,8 @@ public class StandardParkDelayer extends AbstractDelayer {
     @Override
     protected void onDelay(long deadline) {
         long nanos = deadline - System.nanoTime();
-        LockSupport.parkNanos(nanos);
+        if (nanos > 0) {
+            LockSupport.parkNanos(nanos);
+        }
     }
 }

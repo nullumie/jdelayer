@@ -18,7 +18,13 @@
  */
 package io.github.nullumie.jdelayer;
 
-/** A {@link DelayerService} implementation that provisions parking-based delay mechanisms. */
+/**
+ * A {@link DelayerService} implementation that provisions per-thread {@link StandardParkDelayer}
+ * instances.
+ *
+ * @see StandardParkDelayer
+ * @see AbstractDelayerService
+ */
 public final class StandardParkDelayerService extends AbstractDelayerService {
 
     /** Constructs a new {@code StandardParkDelayerService}. */
