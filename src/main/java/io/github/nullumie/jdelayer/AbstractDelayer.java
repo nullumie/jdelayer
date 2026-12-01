@@ -20,11 +20,24 @@ package io.github.nullumie.jdelayer;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Skeletal implementation providing thread-containment foundation for {@link Delayer}
- * implementations.
+ * Skeletal implementation providing thread-containment and lifecycle state management for {@link
+ * Delayer} implementations.
+ *
+ * <p><b>State &amp; Lifecycle Semantics:</b>
+ *
+ * <ul>
+ *   <li><b>Thread Confinement:</b> Execution methods ({@code delay} and {@code reset}) must be
+ *       invoked exclusively on the bound thread; unauthorized access throws {@link
+ *       WrongThreadException}.
+ *   <li><b>Sticky Terminal States:</b> Both {@link #cancel()} and external thread interruption
+ *       transition this delayer into a sticky {@code CANCELED} or {@code INTERRUPTED} state. Any
+ *       subsequent {@code delay} calls will immediately throw {@link CanceledDelayException} or
+ *       {@link InterruptedDelayException} until {@link #reset()} is called on the bound thread.
+ *   <li><b>Interrupt Hygiene:</b> Internal interrupts triggered by {@link #cancel()} are
+ *       automatically cleared before {@code delay} exits so they do not leak into downstream code.
+ * </ul>
  *
  * @see Delayer
  */
@@ -44,7 +57,9 @@ public abstract class AbstractDelayer implements Delayer {
     private static final String REENTRANT_DELAY_MSG = "re-entrant delay calls are not allowed";
 
     private final Thread thread;
-    private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
+    private final Object lock = new Object();
+    private volatile State state = State.IDLE;
+    private boolean selfInterrupted = false;
 
     /**
      * Constructs a new {@code AbstractDelayer} bound to the specified thread.
@@ -58,19 +73,20 @@ public abstract class AbstractDelayer implements Delayer {
 
     @Override
     public final boolean isDelaying() {
-        return state.get() == State.DELAYING;
+        return state == State.DELAYING;
     }
 
     @Override
     public final boolean isCanceled() {
-        return state.get() == State.CANCELED;
+        return state == State.CANCELED;
     }
 
     @Override
     public final boolean isInterrupted() {
-        State current = state.get();
-        return current == State.INTERRUPTED
-                || (current == State.DELAYING && thread.isInterrupted());
+        synchronized (lock) {
+            return state == State.INTERRUPTED
+                    || (state == State.DELAYING && thread.isInterrupted());
+        }
     }
 
     @Override
@@ -119,26 +135,43 @@ public abstract class AbstractDelayer implements Delayer {
 
     @Override
     public final boolean cancel() {
-        if (!state.compareAndSet(State.DELAYING, State.CANCELED)) return false;
-        thread.interrupt();
-        return true;
+        synchronized (lock) {
+            State current = state;
+            if (current == State.CANCELED || current == State.INTERRUPTED) {
+                return false;
+            }
+            state = State.CANCELED;
+            if (current == State.DELAYING) {
+                selfInterrupted = true;
+                thread.interrupt();
+            }
+            return true;
+        }
     }
 
     @Override
     public final boolean reset() {
         ensureOnThread();
-        while (true) {
-            State current = state.get();
-            if (current != State.CANCELED && current != State.INTERRUPTED) return false;
-            if (state.compareAndSet(current, State.IDLE)) {
-                boolean ignored = Thread.interrupted();
-                return true;
+        synchronized (lock) {
+            State current = state;
+            if (current != State.CANCELED && current != State.INTERRUPTED) {
+                return false;
             }
+            state = State.IDLE;
+            selfInterrupted = false;
+            boolean ignored = Thread.interrupted();
+            return true;
         }
     }
 
     /**
      * Performs a single delay step toward the target deadline.
+     *
+     * <p><b>Implementation Requirements:</b> Implementations may wake up early due to spurious
+     * wakeups, cancellation, or thread interruption. If an implementation catches {@link
+     * InterruptedException} internally, it <b>must</b> restore the current thread's interrupt
+     * status via {@code Thread.currentThread().interrupt()} before returning so external interrupts
+     * are not lost.
      *
      * @param deadline absolute timestamp in nanoseconds relative to {@link System#nanoTime()}
      */
@@ -158,28 +191,41 @@ public abstract class AbstractDelayer implements Delayer {
     }
 
     private void enterDelayState() throws CanceledDelayException, InterruptedDelayException {
-        do {
-            State current = state.get();
+        synchronized (lock) {
+            State current = state;
             if (current == State.DELAYING) throw new IllegalStateException(REENTRANT_DELAY_MSG);
             if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
             if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
-        } while (!state.compareAndSet(State.IDLE, State.DELAYING));
-        checkState();
+            checkExternalInterrupt();
+            state = State.DELAYING;
+        }
     }
 
     private void exitDelayState() {
-        state.compareAndSet(State.DELAYING, State.IDLE);
+        synchronized (lock) {
+            if (state == State.DELAYING) {
+                state = State.IDLE;
+            }
+            if (selfInterrupted) {
+                selfInterrupted = false;
+                boolean ignored = Thread.interrupted();
+            }
+        }
     }
 
     private void checkState() throws InterruptedDelayException, CanceledDelayException {
-        State current = state.get();
-        if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
-        if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
+        synchronized (lock) {
+            State current = state;
+            if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
+            if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
+            checkExternalInterrupt();
+        }
+    }
+
+    private void checkExternalInterrupt() throws InterruptedDelayException {
         if (thread.isInterrupted()) {
-            if (state.compareAndSet(State.DELAYING, State.INTERRUPTED)
-                    || state.get() == State.INTERRUPTED)
-                throw new InterruptedDelayException(INTERRUPT_MSG);
-            if (state.get() == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
+            state = State.INTERRUPTED;
+            throw new InterruptedDelayException(INTERRUPT_MSG);
         }
     }
 

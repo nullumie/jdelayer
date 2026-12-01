@@ -53,12 +53,12 @@ public interface Delayer {
      *     interrupted state
      * @throws CanceledDelayException if canceled during the delay or if already in a canceled state
      * @throws WrongThreadException if called from an unauthorized thread
+     * @throws IllegalStateException if invoked re-entrant while a delay is already in progress
      * @throws NullPointerException if {@code unit} is {@code null}
      */
     default void delay(long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
-        long startTimeNanos = System.nanoTime();
-        delay(startTimeNanos, duration, unit);
+        delay(System.nanoTime(), duration, unit);
     }
 
     /**
@@ -71,6 +71,7 @@ public interface Delayer {
      *     interrupted state
      * @throws CanceledDelayException if canceled during the delay or if already in a canceled state
      * @throws WrongThreadException if called from an unauthorized thread
+     * @throws IllegalStateException if invoked re-entrant while a delay is already in progress
      * @throws NullPointerException if {@code unit} is {@code null}
      */
     void delay(long startNanoTime, long duration, TimeUnit unit)
@@ -84,13 +85,17 @@ public interface Delayer {
      *     interrupted state
      * @throws CanceledDelayException if canceled during the wait or if already in a canceled state
      * @throws WrongThreadException if called from an unauthorized thread
+     * @throws IllegalStateException if invoked re-entrant while a delay is already in progress
      */
     void delay(long deadline) throws InterruptedDelayException, CanceledDelayException;
 
     /**
-     * Cancels an active delay execution and interrupts the bound thread.
+     * Transitions this delayer into a sticky canceled state, interrupting the bound thread if a
+     * delay is currently executing and causing any subsequent delay calls to immediately fail with
+     * {@link CanceledDelayException} until {@link #reset()} is called.
      *
-     * @return {@code true} if an active delay was canceled; {@code false} otherwise
+     * @return {@code true} if this delayer transitioned to canceled; {@code false} if it was
+     *     already canceled or interrupted
      */
     boolean cancel();
 
