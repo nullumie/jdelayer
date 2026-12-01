@@ -19,7 +19,11 @@
 package io.github.nullumie.jdelayer;
 
 /**
- * A {@link DelayerService} implementation that provisions adaptive, self-tuning delay mechanisms.
+ * A {@link DelayerService} implementation that provisions per-thread {@link AdaptiveDelayer}
+ * instances configured with a shared adaptive calibration profile.
+ *
+ * @see AdaptiveDelayer
+ * @see AbstractDelayerService
  */
 public final class AdaptiveDelayerService extends AbstractDelayerService {
 
@@ -32,12 +36,18 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     /**
      * Constructs an {@code AdaptiveDelayerService} with the specified calibration profile.
      *
-     * @param minSpinWindow minimum spin-wait window in nanoseconds
-     * @param maxSpinWindow maximum spin-wait window in nanoseconds
-     * @param spinThresholdFactor multiplier factor used to determine transition boundary
-     * @param resolutionDecreaseSmoothing downward scaling coefficient for spin-window calibration
-     * @param resolutionIncreaseSmoothing upward scaling coefficient for spin-window calibration
-     * @throws IllegalArgumentException if parameters fall outside valid bounds
+     * @param minSpinWindow minimum spin-wait window in nanoseconds (must be {@code >= 0})
+     * @param maxSpinWindow maximum spin-wait window in nanoseconds (must be {@code >=
+     *     minSpinWindow})
+     * @param spinThresholdFactor multiplier applied to the current spin window to determine when to
+     *     transition from parking to spinning (must be within {@code [0.0, 1.0]})
+     * @param resolutionDecreaseSmoothing exponential smoothing factor applied when observed OS
+     *     jitter is lower than the current spin window (must be within {@code [0.0, 1.0]})
+     * @param resolutionIncreaseSmoothing exponential smoothing factor applied when observed OS
+     *     jitter is greater than or equal to the current spin window (must be within {@code [0.0,
+     *     1.0]})
+     * @throws IllegalArgumentException if any parameter falls outside its valid range or is {@code
+     *     NaN}
      */
     public AdaptiveDelayerService(
             long minSpinWindow,
@@ -103,7 +113,10 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
      * Returns the current calibrated spin-wait window in nanoseconds for the specified thread.
      *
      * @param thread the target thread
-     * @return the active spin window, or {@code 0} if no adaptive delayer exists for the thread
+     * @return the active spin window in nanoseconds, or {@code 0} if no adaptive delayer is
+     *     registered for {@code thread}
+     * @throws NullPointerException if {@code thread} is {@code null}
+     * @throws IllegalStateException if this service is closed
      */
     public long getSpinWindow(Thread thread) {
         Delayer delayer = getDelayer(thread);

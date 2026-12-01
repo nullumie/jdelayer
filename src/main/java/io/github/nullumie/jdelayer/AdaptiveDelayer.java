@@ -22,6 +22,15 @@ import java.util.concurrent.locks.LockSupport;
 
 /**
  * High-precision {@link Delayer} implementation using an adaptive hybrid park/spin-wait algorithm.
+ *
+ * <p>To balance CPU efficiency with sub-millisecond timing accuracy, this implementation parks the
+ * bound thread via {@link LockSupport#parkNanos(long)} for the bulk of the delay duration while
+ * reserving a dynamic spin-wait tail ({@link Thread#onSpinWait()}) to absorb operating system
+ * scheduler wakeup jitter. The spin window is continuously calibrated using an asymmetric
+ * exponential moving average (EMA) of observed park overshoot.
+ *
+ * @see AbstractDelayer
+ * @see Delayer
  */
 public final class AdaptiveDelayer extends AbstractDelayer {
 
@@ -36,13 +45,19 @@ public final class AdaptiveDelayer extends AbstractDelayer {
      * Constructs an {@code AdaptiveDelayer} bound to the specified thread.
      *
      * @param thread the authorized target thread
-     * @param minSpinWindow minimum spin-wait window in nanoseconds
-     * @param maxSpinWindow maximum spin-wait window in nanoseconds
-     * @param spinThresholdFactor multiplier factor used to determine transition boundary
-     * @param spinWindowDecreaseSmoothing downward scaling coefficient for spin-window calibration
-     * @param spinWindowIncreaseSmoothing upward scaling coefficient for spin-window calibration
+     * @param minSpinWindow minimum spin-wait window in nanoseconds (must be {@code >= 0})
+     * @param maxSpinWindow maximum spin-wait window in nanoseconds (must be {@code >=
+     *     minSpinWindow})
+     * @param spinThresholdFactor multiplier applied to the current spin window to determine when to
+     *     transition from parking to spinning (must be within {@code [0.0, 1.0]})
+     * @param spinWindowDecreaseSmoothing exponential smoothing factor applied when observed OS
+     *     jitter is lower than the current spin window (must be within {@code [0.0, 1.0]})
+     * @param spinWindowIncreaseSmoothing exponential smoothing factor applied when observed OS
+     *     jitter is greater than or equal to the current spin window (must be within {@code [0.0,
+     *     1.0]})
      * @throws NullPointerException if {@code thread} is {@code null}
-     * @throws IllegalArgumentException if parameters fall outside valid bounds
+     * @throws IllegalArgumentException if any numeric parameter falls outside its valid range or is
+     *     {@code NaN}
      */
     public AdaptiveDelayer(
             Thread thread,
