@@ -18,11 +18,21 @@
  */
 package io.github.nullumie.jdelayer;
 
-/** Thrown when a delay execution sequence is explicitly canceled via a cancellation request. */
+import java.io.Serial;
+
+/**
+ * Thrown when an active delay is explicitly canceled or when a delay operation is attempted on a
+ * {@link Delayer} that is already in a canceled state.
+ *
+ * @see Delayer#cancel()
+ * @see DelayerService#cancel(Thread)
+ */
 public class CanceledDelayException extends InterruptedException {
 
+    @Serial private static final long serialVersionUID = 1L;
+
     /**
-     * Constructs a new {@code CancelledDelayException} with the specified detail message.
+     * Constructs a new {@code CanceledDelayException} with the specified detail message.
      *
      * @param message the detail message
      */
