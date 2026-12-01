@@ -18,8 +18,18 @@
  */
 package io.github.nullumie.jdelayer;
 
-/** Thrown when a thread is interrupted before or during a delay execution sequence. */
+import java.io.Serial;
+
+/**
+ * Thrown when the bound thread is interrupted before or during a delay execution, or when a delay
+ * operation is attempted on a {@link Delayer} that is already in an interrupted state.
+ *
+ * @see Delayer#isInterrupted()
+ * @see Delayer#reset()
+ */
 public class InterruptedDelayException extends InterruptedException {
+
+    @Serial private static final long serialVersionUID = 1L;
 
     /**
      * Constructs a new {@code InterruptedDelayException} with the specified detail message.
