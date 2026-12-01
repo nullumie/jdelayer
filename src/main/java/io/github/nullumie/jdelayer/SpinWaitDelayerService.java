@@ -18,7 +18,13 @@
  */
 package io.github.nullumie.jdelayer;
 
-/** A {@link DelayerService} implementation that provisions busy-waiting spin delay mechanisms. */
+/**
+ * A {@link DelayerService} implementation that provisions per-thread {@link SpinWaitDelayer}
+ * instances.
+ *
+ * @see SpinWaitDelayer
+ * @see AbstractDelayerService
+ */
 public final class SpinWaitDelayerService extends AbstractDelayerService {
 
     /** Constructs a new {@code SpinWaitDelayerService}. */
