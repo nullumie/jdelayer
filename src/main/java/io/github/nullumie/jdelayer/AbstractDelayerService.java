@@ -111,9 +111,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     @Override
     public final boolean reset() {
-        ensureNotClosed();
-        Thread thread = Thread.currentThread();
-        Delayer delayer = getDelayer(thread);
+        Delayer delayer = getDelayer(Thread.currentThread());
         if (delayer == null) return false;
         return delayer.reset();
     }
@@ -157,26 +155,42 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     /**
      * Provisions a new delayer instance for an unmapped thread.
      *
-     * @param thread the requesting thread
-     * @return a new delayer instance
+     * <p><b>Implementation Requirements:</b> This method is invoked within a map computation step;
+     * implementations must not re-entrant invoke registry-mutating methods on this service.
+     *
+     * @param thread the requesting thread (never {@code null})
+     * @return a new non-null delayer instance bound to {@code thread}
+     * @throws NullPointerException if the implementation returns {@code null}
      */
     protected abstract Delayer onProvideDelayer(Thread thread);
 
     private Delayer getOrCreateDelayer(Thread thread) {
         ensureNotClosed();
-        Delayer delayer =
-                delayers.computeIfAbsent(
-                        thread,
-                        t -> {
-                            ensureNotClosed();
-                            return Objects.requireNonNull(onProvideDelayer(t), NULL_DELAYER_MSG);
-                        });
+        Delayer delayer = delayers.get(thread);
+        if (delayer == null) {
+            expungeTerminatedThreads();
+            delayer = delayers.computeIfAbsent(thread, this::provisionDelayer);
+        }
         if (closed.get()) {
             delayers.remove(thread, delayer);
             delayer.cancel();
             throw new IllegalStateException(SHUTDOWN_MSG);
         }
         return delayer;
+    }
+
+    private Delayer provisionDelayer(Thread thread) {
+        ensureNotClosed();
+        return Objects.requireNonNull(onProvideDelayer(thread), NULL_DELAYER_MSG);
+    }
+
+    private void expungeTerminatedThreads() {
+        for (Thread registered : delayers.keySet()) {
+            if (!registered.isAlive()) {
+                Delayer stale = delayers.remove(registered);
+                if (stale != null) stale.cancel();
+            }
+        }
     }
 
     private boolean releaseAllInternal() {

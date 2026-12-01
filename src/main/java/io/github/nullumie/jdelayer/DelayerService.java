@@ -75,7 +75,8 @@ public interface DelayerService extends AutoCloseable {
     boolean hasDelayer(Thread thread);
 
     /**
-     * Releases the specified thread, removing its delayer context and canceling any ongoing delay.
+     * Releases the specified thread, removing its delayer context and canceling its delayer. Any
+     * in-flight delay on that thread will fail with {@link CanceledDelayException}.
      *
      * @param thread the target thread
      * @return {@code true} if a delayer context was registered for the thread and released; {@code
@@ -86,7 +87,8 @@ public interface DelayerService extends AutoCloseable {
     boolean release(Thread thread);
 
     /**
-     * Releases all threads, canceling ongoing delays and clearing all internal contexts.
+     * Releases all threads, canceling all delayers and clearing all internal contexts. Any
+     * in-flight delays will fail with {@link CanceledDelayException}.
      *
      * @return {@code true} if at least one delayer context was registered and released; {@code
      *     false} otherwise
@@ -97,10 +99,13 @@ public interface DelayerService extends AutoCloseable {
     /**
      * Releases the calling thread from this service.
      *
+     * @return {@code true} if a delayer context was registered for the calling thread and released;
+     *     {@code false} otherwise
+     * @throws IllegalStateException if this service is closed
      * @see #release(Thread)
      */
-    default void release() {
-        release(Thread.currentThread());
+    default boolean release() {
+        return release(Thread.currentThread());
     }
 
     /**
@@ -110,14 +115,14 @@ public interface DelayerService extends AutoCloseable {
      * @param unit the time unit of {@code duration}
      * @throws InterruptedDelayException if interrupted during the delay or if already in an
      *     interrupted state
-     * @throws CanceledDelayException if canceled during the delay or if already in a canceled state
+     * @throws CanceledDelayException if canceled during the delay (including via {@link #close()}
+     *     or {@link #release(Thread)}) or if already in a canceled state
      * @throws NullPointerException if {@code unit} is {@code null}
-     * @throws IllegalStateException if this service is closed
+     * @throws IllegalStateException if this service is already closed when invoked
      */
     default void delay(long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
-        long startTimeNanos = System.nanoTime();
-        delay(startTimeNanos, duration, unit);
+        delay(System.nanoTime(), duration, unit);
     }
 
     /**
@@ -128,9 +133,10 @@ public interface DelayerService extends AutoCloseable {
      * @param unit the time unit of {@code duration}
      * @throws InterruptedDelayException if interrupted during the delay or if already in an
      *     interrupted state
-     * @throws CanceledDelayException if canceled during the delay or if already in a canceled state
+     * @throws CanceledDelayException if canceled during the delay (including via {@link #close()}
+     *     or {@link #release(Thread)}) or if already in a canceled state
      * @throws NullPointerException if {@code unit} is {@code null}
-     * @throws IllegalStateException if this service is closed
+     * @throws IllegalStateException if this service is already closed when invoked
      */
     void delay(long startNanoTime, long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException;
@@ -141,26 +147,30 @@ public interface DelayerService extends AutoCloseable {
      * @param deadline absolute timestamp in nanoseconds relative to {@link System#nanoTime()}
      * @throws InterruptedDelayException if interrupted during the wait or if already in an
      *     interrupted state
-     * @throws CanceledDelayException if canceled during the wait or if already in a canceled state
-     * @throws IllegalStateException if this service is closed
+     * @throws CanceledDelayException if canceled during the wait (including via {@link #close()} or
+     *     {@link #release(Thread)}) or if already in a canceled state
+     * @throws IllegalStateException if this service is already closed when invoked
      */
     void delay(long deadline) throws InterruptedDelayException, CanceledDelayException;
 
     /**
-     * Cancels any active delay for the specified thread.
+     * Cancels the delayer associated with the specified thread, interrupting any active delay and
+     * preventing subsequent delays until {@link #reset()} is called.
      *
      * @param thread the target thread
-     * @return {@code true} if an active delay for {@code thread} was canceled; {@code false}
-     *     otherwise
+     * @return {@code true} if the delayer for {@code thread} transitioned to canceled; {@code
+     *     false} if no delayer is registered, or it is already canceled or interrupted
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */
     boolean cancel(Thread thread);
 
     /**
-     * Cancels all active delays managed by this service.
+     * Cancels all delayers managed by this service, interrupting any active delays and preventing
+     * subsequent delays until {@link #reset()} is called on each thread.
      *
-     * @return {@code true} if at least one active delay was canceled; {@code false} otherwise
+     * @return {@code true} if at least one delayer transitioned to canceled; {@code false}
+     *     otherwise
      * @throws IllegalStateException if this service is closed
      */
     boolean cancelAll();
@@ -176,7 +186,9 @@ public interface DelayerService extends AutoCloseable {
     boolean reset();
 
     /**
-     * Closes the service, forcefully canceling all active delays and releasing all thread contexts.
+     * Closes the service, forcefully canceling all delayers and releasing all thread contexts. Any
+     * in-flight delays will fail with {@link CanceledDelayException}, and subsequent service
+     * operations will throw {@link IllegalStateException}.
      */
     @Override
     void close();
