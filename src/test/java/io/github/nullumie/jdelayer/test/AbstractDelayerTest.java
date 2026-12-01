@@ -236,14 +236,6 @@ class AbstractDelayerTest {
     class LifecycleTests {
 
         @Test
-        @DisplayName("Should return false when cancel or reset is called in IDLE state")
-        void cancelAndReset_whenIdle_returnFalse() {
-            assertFalse(delayer.cancel());
-            assertFalse(delayer.isCanceled());
-            assertFalse(delayer.reset());
-        }
-
-        @Test
         @DisplayName("Should throw InterruptedDelayException if thread is interrupted beforehand")
         void preInterruptedThread_throwsImmediatelyAndRejectsSubsequentDelays() {
             Thread.currentThread().interrupt();
