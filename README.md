@@ -1,6 +1,8 @@
 # JDelayer
 
-A high-precision concurrency utility designed for managing low-latency, thread-bound synchronous boundaries and centralized time-delay lifecycles based on relative durations and system nano deadlines.
+A high-precision Java concurrency library for low-latency, cancelable thread delays using relative durations or
+`System.nanoTime()` deadlines. Provides both strict thread-bound delayers (`Delayer`) and centralized multi-thread
+lifecycle management (`DelayerService`).
 
 ## Requirements
 
@@ -8,13 +10,59 @@ A high-precision concurrency utility designed for managing low-latency, thread-b
 
 ## Features
 
-- **Relative & Absolute Delays:** Block execution using relative time durations or precise absolute deadlines aligned with `System.nanoTime()`.
-- **Thread-Bound Safety:** Enforce deterministic boundaries where only explicit, designated threads are authorized to execute a delay sequence via `Delayer`, backed by safety checks.
-- **Centralized Orchestration:** Track, manage, and abort multiple concurrent delayed execution paths through a unified `DelayerService`.
-- **Premature Aborts & Unblocking:** Forcefully unblock waiting threads via `cancel()`, `cancel(Thread)`, `cancelAll()`, `release()`, `releaseAll()`, or `close()`. Target threads unblock immediately with a `CanceledDelayException`.
-- **Resource Lifecycle & Closed State:** Track service status using `isClosed()`. Implements `AutoCloseable` with idempotent `close()` semantics, rejecting post-close operations with `IllegalStateException`.
+- **Relative & Absolute Delays:** Block execution using relative time durations or precise absolute deadlines aligned
+  with `System.nanoTime()`.
+- **Thread-Bound Safety:** Enforce deterministic boundaries where only explicit, designated threads are authorized to
+  execute a delay sequence via `Delayer`, backed by runtime thread-confinement checks (`WrongThreadException`).
+- **Centralized Orchestration:** Provision, track, and manage per-thread delayers across concurrent execution paths
+  through a unified `DelayerService`.
+- **Premature Aborts & Unblocking:** Forcefully unblock waiting threads via `cancel()`, `cancel(Thread)`, `cancelAll()`,
+  `release()`, `release(Thread)`, `releaseAll()`, or `close()`. Target threads unblock immediately with a
+  `CanceledDelayException`.
+- **Sticky States & Explicit Reuse:** Calling `cancel()` or externally interrupting a thread transitions its `Delayer`
+  into a sticky `CANCELED` or `INTERRUPTED` state—preserving the thread's interrupt status on external interruption—and
+  preventing subsequent delays until `reset()` is explicitly invoked on that thread.
+- **Resource Lifecycle & Terminated Thread Cleanup:** Reclaim registry entries explicitly via `release()` or
+  `release(Thread)` when a thread finishes, or rely on automatic expunging of terminated threads.
+  `DelayerService` implements `AutoCloseable` with idempotent `close()` semantics, rejecting post-close operations with
+  `IllegalStateException`.
 
-## Dependency Management
+## Performance Profiles & Implementations
+
+JDelayer provides three distinct implementation pairs of `Delayer` and `DelayerService` tailored for different latency
+profiles and CPU overhead budgets:
+
+- **`AdaptiveDelayer` / `AdaptiveDelayerService`:** Dynamically transitions between thread parking
+  (`LockSupport.parkNanos`)
+  and aggressive spinning (`Thread.onSpinWait()`) based on an exponentially smoothed calibration of OS scheduler jitter.
+  Provides configurable tuning parameters for a balanced, general-purpose profile across mixed workloads.
+- **`SpinWaitDelayer` / `SpinWaitDelayerService`:** Engineered for ultra-low latency, jitter-sensitive hot paths. Uses
+  busy-waiting (`Thread.onSpinWait()`) to achieve nanosecond-level accuracy at the expense of continuous CPU core
+  utilization.
+- **`StandardParkDelayer` / `StandardParkDelayerService`:** Relies on standard OS thread scheduling primitives
+  (`LockSupport.parkNanos`). It is highly CPU-efficient and ideal for microsecond-to-millisecond constraints where
+  yielding CPU cycles is mandatory.
+
+## Exception Handling
+
+Both delay termination exceptions derive from `InterruptedException`, allowing callers to catch them
+individually for fine-grained lifecycle handling or catch `InterruptedException` directly to handle any premature delay
+termination in a single block:
+
+- **`CanceledDelayException`** *(extends `InterruptedException`)*: Thrown inside `delay()` when an active delay is
+  prematurely aborted via `cancel()`, `cancel(Thread)`, `cancelAll()`, `release()`, `release(Thread)`, `releaseAll()`,
+  or `close()`, or when `delay()` is invoked on a `Delayer` already in a canceled state prior to `reset()`.
+- **`InterruptedDelayException`** *(extends `InterruptedException`)*: Thrown inside `delay()` when the bound thread is
+  interrupted via standard JVM thread mechanisms (`Thread.interrupt()`) prior to or during execution, or when `delay()`
+  is invoked on a `Delayer` already in an interrupted state prior to `reset()`. Unlike standard JDK blocking methods,
+  this exception preserves the thread's interrupt status until `reset()` is called.
+- **`WrongThreadException`** *(extends `RuntimeException`)*: Thrown when thread-confined operations (`delay` or `reset`)
+  are invoked on a `Delayer` from an unauthorized thread.
+
+*Note: Calling operations on a closed `DelayerService` after `close()` has been invoked will throw an
+`IllegalStateException`.*
+
+## Installation
 
 ### Maven
 
@@ -22,55 +70,51 @@ A high-precision concurrency utility designed for managing low-latency, thread-b
 <dependency>
     <groupId>io.github.nullumie</groupId>
     <artifactId>jdelayer</artifactId>
-    <version>1.1.0</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
-### Gradle
+### Gradle (Groovy)
 
 ```groovy
-implementation 'io.github.nullumie:jdelayer:1.1.0'
+implementation 'io.github.nullumie:jdelayer:2.0.0'
 ```
 
-## Performance Profiles & Implementations
+### Gradle (Kotlin)
 
-JDelayer provides three distinct implementation pairs of `Delayer` and `DelayerService` tailored for different latency profiles and CPU overhead budgets:
-
-- **AdaptiveDelayer / AdaptiveDelayerService:** Dynamically transitions between aggressive spinning and thread parking based on the remaining deadline. Offers a highly balanced, production-ready profile for mixed workloads.
-- **SpinWaitDelayer / SpinWaitDelayerService:** Engineered for ultra-low latency, jitter-sensitive hot paths. Uses strict spin-locking mechanisms to achieve pure nanosecond-level accuracy at the expense of continuous CPU core utilization.
-- **StandardParkDelayer / StandardParkDelayerService:** Relies on standard OS thread scheduling primitives (`LockSupport.parkNanos`). It is highly CPU-efficient and ideal for microsecond-to-millisecond constraints where yielding CPU cycles is mandatory.
-
-## Exception Handling
-
-Both domain exceptions derive from `java.lang.InterruptedException`, allowing callers to catch them individually for fine-grained lifecycle handling or catch `InterruptedException` directly to handle any premature delay termination in a single block:
-
-- **`CanceledDelayException`** *(extends `InterruptedException`)*: Thrown inside `delay()` when the waiting sequence is prematurely aborted by calling `cancel()`, `cancelAll()`, `release()`, `releaseAll()`, or `close()`.
-- **`InterruptedDelayException`** *(extends `InterruptedException`)*: Thrown inside `delay()` when the underlying worker thread is interrupted directly via standard JVM thread mechanisms (`Thread.interrupt()`) prior to or during execution.
-
-*Note: In addition to delay interruption exceptions, calling operations on a closed `DelayerService` will throw an `IllegalStateException`.*
+```kotlin
+implementation("io.github.nullumie:jdelayer:2.0.0")
+```
 
 ## Quick Start
 
 JDelayer can be integrated in two ways depending on your application structure:
 
-1. **`Delayer`**: Localized, thread-bound boundary for single-thread precision delays.
-2. **`DelayerService`**: Centralized manager for orchestrating multiple concurrent worker threads.
+1. **`Delayer`**: Localized, thread-bound boundary for standalone single-thread precision delays.
+2. **`DelayerService`**: Centralized service for orchestrating delays across multiple concurrent worker threads.
 
 ### 1. Standalone Thread Boundary (`Delayer`)
 
-Use `Delayer` directly when thread execution is localized and does not require multi-thread service orchestration:
+Use `Delayer` directly when thread execution is localized and does not require multi-thread service orchestration.
+
+#### Single-Shot Execution (Terminating Thread)
+
+When the bound thread will exit after completing or aborting its work, `reset()` is unnecessary:
 
 ```java
 import io.github.nullumie.jdelayer.Delayer;
 import io.github.nullumie.jdelayer.AdaptiveDelayer;
 import io.github.nullumie.jdelayer.CanceledDelayException;
 import io.github.nullumie.jdelayer.InterruptedDelayException;
+
 import java.util.concurrent.TimeUnit;
 
-public class StandaloneDelayerExample {
+public class SingleShotDelayerExample {
     public static void main(String[] args) {
         // Instantiate a thread-bound delayer instance bound to the current thread
-        Delayer delayer = new AdaptiveDelayer(Thread.currentThread(), 2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d);
+        Delayer delayer = new AdaptiveDelayer(
+                Thread.currentThread(), 2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d
+        );
 
         try {
             System.out.println("Executing high-precision relative delay...");
@@ -82,73 +126,182 @@ public class StandaloneDelayerExample {
 
             System.out.println("Delay sequence complete!");
         } catch (CanceledDelayException e) {
-            System.out.println("Delay was explicitly canceled via delayer.cancel().");
+            System.out.println("Delay was canceled.");
+            // Only call delayer.reset() if the bound thread is still alive and will reuse this instance.
+            // Since main() is exiting and this thread will terminate, reset() is omitted here.
         } catch (InterruptedDelayException e) {
-            System.out.println("Delay was interrupted via standard Thread.interrupt().");
+            System.out.println("Delay was interrupted.");
+            // The thread's interrupt status remains set automatically; only call delayer.reset()
+            // if the bound thread remains alive and will reuse this delayer.
         }
     }
 }
 ```
 
-### 2. Multi-Thread Orchestration (`DelayerService`)
+#### Persistent Worker Loop (`reset()` & Reuse)
 
-Use `DelayerService` when manager threads need to monitor, inspect, cancel, or release worker threads dynamically:
+When a long-lived worker thread stays alive and reuses the same `Delayer` across iterations, call
+`delayer.reset()` to clear `CANCELED` or `INTERRUPTED` states before the next cycle:
 
 ```java
-import io.github.nullumie.jdelayer.DelayerService;
-import io.github.nullumie.jdelayer.AdaptiveDelayerService;
+import io.github.nullumie.jdelayer.Delayer;
+import io.github.nullumie.jdelayer.AdaptiveDelayer;
 import io.github.nullumie.jdelayer.CanceledDelayException;
 import io.github.nullumie.jdelayer.InterruptedDelayException;
+
 import java.util.concurrent.TimeUnit;
 
-public class DelayerServiceExample {
+public class PersistentLoopDelayerExample {
+    public static void main(String[] args) {
+        Delayer delayer = new AdaptiveDelayer(
+                Thread.currentThread(), 2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d
+        );
+
+        boolean running = true;
+        while (running) {
+            try {
+                // Perform periodic work
+                System.out.println("Tick at: " + System.nanoTime());
+
+                // Delay until the next cycle
+                delayer.delay(100, TimeUnit.MILLISECONDS);
+            } catch (CanceledDelayException e) {
+                System.out.println("Current tick canceled; resetting delayer for next iteration.");
+                // The thread stays alive and reuses the delayer, so reset() is required
+                delayer.reset();
+            } catch (InterruptedDelayException e) {
+                System.out.println("Worker interrupted; shutting down loop.");
+                // Thread is exiting the loop (and interrupt status stays preserved), so reset() is not needed
+                running = false;
+            }
+        }
+    }
+}
+```
+
+### 2. Multi-Thread Service Orchestration (`DelayerService`)
+
+Use `DelayerService` when multiple worker threads require managed, thread-bound delayers with centralized lifecycle
+control (`cancelAll()`, `release()`, and `AutoCloseable` shutdown). `AdaptiveDelayerService` automatically provisions an
+`AdaptiveDelayer` per calling thread on demand.
+
+#### Single-Shot Execution (`release()` on Thread Termination)
+
+When a short-lived worker thread finishes its work and will terminate, call
+`release(Thread.currentThread())` to immediately remove and cancel its entry from the service registry rather than
+waiting for lazy cleanup:
+
+```java
+import io.github.nullumie.jdelayer.AdaptiveDelayerService;
+import io.github.nullumie.jdelayer.CanceledDelayException;
+import io.github.nullumie.jdelayer.DelayerService;
+import io.github.nullumie.jdelayer.InterruptedDelayException;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class SingleShotDelayerServiceExample {
     public static void main(String[] args) throws InterruptedException {
-        // Initialize the centralized orchestrator
-        try (DelayerService delayerService = new AdaptiveDelayerService(2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d)) {
-            Thread worker = new Thread(() -> {
+        try (DelayerService delayerService = new AdaptiveDelayerService(
+                2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d
+        );
+             ExecutorService executor = Executors.newCachedThreadPool()) {
+
+            executor.submit(() -> {
                 try {
-                    System.out.println("[Worker] Initiating a high-precision 10-second delay...");
-                    // Delegates to a thread-bound Delayer instance under the hood.
-                    // If canceled or released, this call unblocks immediately and throws CanceledDelayException.
-                    delayerService.delay(10, TimeUnit.SECONDS);
-                    System.out.println("[Worker] Execution finished successfully.");
+                    System.out.println("Executing high-precision relative delay...");
+                    delayerService.delay(500, TimeUnit.MILLISECONDS);
+
+                    System.out.println("Executing deadline delay using System.nanoTime()...");
+                    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500);
+                    delayerService.delay(deadline);
+
+                    System.out.println("Delay sequence complete!");
                 } catch (CanceledDelayException e) {
-                    System.out.println("[Worker] Aborted! (A service cancel/release operation unblocked the delay).");
+                    System.out.println("Delay was canceled.");
                 } catch (InterruptedDelayException e) {
-                    System.out.println("[Worker] Aborted! (Thread was interrupted via Thread.interrupt()).");
+                    System.out.println("Delay was interrupted.");
                 } finally {
-                    // Prevent memory leaks by explicitly releasing the calling thread's context mapping
+                    // Since this task is ending and the thread will not reuse the delayer,
+                    // release it from the service instead of calling reset()
                     if (!delayerService.isClosed()) {
-                        delayerService.release(Thread.currentThread());
+                        delayerService.release();
                     }
                 }
             });
 
-            worker.start();
+            executor.shutdown();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+}
+```
 
-            // Simulate external lifecycle monitoring
-            Thread.sleep(1000);
+#### Persistent Worker Loop (`reset()` & Reuse)
 
-            // Diagnostics methods on DelayerService mirror the target thread's delay state
-            System.out.println("--- Service Diagnostics ---");
-            System.out.println("Is Service Closed? " + delayerService.isClosed());
-            System.out.println("Has Delayer Context? " + delayerService.hasDelayer(worker));
-            System.out.println("Is Worker Delaying? " + delayerService.isDelaying(worker));
-            System.out.println("Was Worker Canceled? " + delayerService.isCanceled(worker));
-            System.out.println("Was Worker Interrupted? " + delayerService.isInterrupted(worker));
+When long-lived worker threads stay alive and reuse their assigned delayer across iterations, call
+`delayerService.reset()` to clear `CANCELED` or `INTERRUPTED` states before the next cycle:
 
-            if (delayerService.isDelaying(worker)) {
-                System.out.println("\n[Orchestrator] Worker thread is active. Forcing an abort...");
-                // Calling cancel(worker) causes worker's delay() call to immediately unblock and throw CanceledDelayException.
-                delayerService.cancel(worker);
-            }
+```java
+import io.github.nullumie.jdelayer.AdaptiveDelayerService;
+import io.github.nullumie.jdelayer.CanceledDelayException;
+import io.github.nullumie.jdelayer.DelayerService;
+import io.github.nullumie.jdelayer.InterruptedDelayException;
 
-            worker.join();
-        } // Closing the service cancels active delays, unmaps contexts, and sets isClosed() to true
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class PersistentLoopDelayerServiceExample {
+    public static void main(String[] args) throws InterruptedException {
+        try (DelayerService delayerService = new AdaptiveDelayerService(
+                2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d
+        );
+             ExecutorService executor = Executors.newFixedThreadPool(2)) {
+
+            Runnable workerTask = () -> {
+                String name = Thread.currentThread().getName();
+                boolean running = true;
+                while (running) {
+                    try {
+                        System.out.println("[" + name + "] Tick at: " + System.nanoTime());
+                        delayerService.delay(100, TimeUnit.MILLISECONDS);
+                    } catch (CanceledDelayException e) {
+                        System.out.println("[" + name + "] Current tick canceled; resetting for next iteration.");
+                        if (!delayerService.isClosed()) {
+                            delayerService.reset();
+                        } else {
+                            running = false;
+                        }
+                    } catch (InterruptedDelayException e) {
+                        System.out.println("[" + name + "] Worker interrupted; releasing and shutting down.");
+                        if (!delayerService.isClosed()) {
+                            delayerService.release();
+                        }
+                        running = false;
+                    }
+                }
+            };
+
+            executor.submit(workerTask);
+            executor.submit(workerTask);
+
+            // Cancel all active delays mid-flight; workers will reset() and continue
+            Thread.sleep(350);
+            delayerService.cancelAll();
+
+            // Interrupt workers to trigger clean loop exit and release()
+            Thread.sleep(350);
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
     }
 }
 ```
 
 ## License
 
-This project is licensed under the GNU Lesser General Public License v3.0 only (LGPL-3.0-only). For full terms, permissions, and compliance details, please refer to the main [LICENSE.md](LICENSE.md) file at the root of this repository.
+This project is licensed under the GNU Lesser General Public License v3.0 only (LGPL-3.0-only). For full terms,
+permissions, and compliance details, please refer to the main [LICENSE.md](LICENSE.md) file at the root of this
+repository.
