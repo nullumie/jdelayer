@@ -148,9 +148,13 @@ public final class AdaptiveDelayer extends AbstractDelayer {
         long requestedParkNanos = timeoutRemainingTime - windowReserve;
 
         if (requestedParkNanos > 0) {
+            long parkStart = System.nanoTime();
             LockSupport.parkNanos(requestedParkNanos);
+            if (isCanceled() || isInterrupted()) {
+                return;
+            }
             long actualWakeup = System.nanoTime();
-            long actualParkDuration = actualWakeup - now;
+            long actualParkDuration = actualWakeup - parkStart;
             long osJitter = actualParkDuration - requestedParkNanos;
 
             if (osJitter >= 0) {
