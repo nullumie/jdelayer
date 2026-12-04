@@ -156,7 +156,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
      * Provisions a new delayer instance for an unmapped thread.
      *
      * <p><b>Implementation Requirements:</b> This method is invoked within a map computation step;
-     * implementations must not re-entrant invoke registry-mutating methods on this service.
+     * implementations must not invoke registry-mutating methods on this service reentrantly.
      *
      * @param thread the requesting thread (never {@code null})
      * @return a new non-null delayer instance bound to {@code thread}
