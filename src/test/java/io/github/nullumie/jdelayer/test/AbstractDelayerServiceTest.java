@@ -193,24 +193,55 @@ class AbstractDelayerServiceTest {
             Thread mainThread = Thread.currentThread();
             assertDoesNotThrow(() -> service.delay(System.nanoTime(), 1, TimeUnit.MILLISECONDS));
 
-            AtomicReference<Thread> workerRef = new AtomicReference<>();
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
             Thread worker =
                     new Thread(
                             () -> {
-                                workerRef.set(Thread.currentThread());
-                                assertDoesNotThrow(
-                                        () ->
-                                                service.delay(
-                                                        System.nanoTime(),
-                                                        1,
-                                                        TimeUnit.MILLISECONDS));
+                                try {
+                                    service.delay(System.nanoTime(), 1, TimeUnit.MILLISECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
                             });
             worker.start();
             worker.join(2000);
 
+            assertFalse(worker.isAlive(), "worker should finish before assertions are checked");
+            assertNull(thrown.get(), "worker delay should complete without throwing");
             assertEquals(2, service.getProvidedCount());
             assertTrue(service.hasDelayer(mainThread));
-            assertTrue(service.hasDelayer(workerRef.get()));
+            assertTrue(service.hasDelayer(worker));
+        }
+
+        @Test
+        @DisplayName("Should expunge and cancel terminated thread delayers on provisioning")
+        void provisioning_terminatedThreadDelayers_areExpungedAndCanceled() throws Exception {
+            AtomicReference<StubDelayer> staleDelayer = new AtomicReference<>();
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            service.setConfigurer(delayer -> staleDelayer.compareAndSet(null, delayer));
+
+            Thread terminatedThread =
+                    new Thread(
+                            () -> {
+                                try {
+                                    service.delay(System.nanoTime(), 0, TimeUnit.NANOSECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+            terminatedThread.start();
+            terminatedThread.join(2000);
+
+            assertFalse(terminatedThread.isAlive(), "terminated worker should finish");
+            assertNull(thrown.get(), "worker delay should complete without throwing");
+            assertTrue(service.hasDelayer(terminatedThread));
+            assertNotNull(staleDelayer.get());
+
+            assertDoesNotThrow(() -> service.delay(System.nanoTime(), 0, TimeUnit.NANOSECONDS));
+
+            assertFalse(service.hasDelayer(terminatedThread));
+            assertTrue(staleDelayer.get().isCanceled());
+            assertEquals(2, service.getProvidedCount());
         }
 
         @Test
@@ -388,6 +419,24 @@ class AbstractDelayerServiceTest {
                                 }
                             }),
                     Named.of(
+                            "delay(duration, unit)",
+                            s -> {
+                                try {
+                                    s.delay(10, TimeUnit.MILLISECONDS);
+                                } catch (InterruptedDelayException | CanceledDelayException e) {
+                                    fail(e);
+                                }
+                            }),
+                    Named.of(
+                            "delay(duration, null unit)",
+                            s -> {
+                                try {
+                                    s.delay(10, null);
+                                } catch (InterruptedDelayException | CanceledDelayException e) {
+                                    fail(e);
+                                }
+                            }),
+                    Named.of(
                             "delay(deadline)",
                             s -> {
                                 try {
@@ -400,7 +449,52 @@ class AbstractDelayerServiceTest {
                     Named.of("cancelAll()", TestDelayerService::cancelAll),
                     Named.of("reset()", TestDelayerService::reset),
                     Named.of("release(thread)", s -> s.release(t)),
+                    Named.of("release()", TestDelayerService::release),
                     Named.of("releaseAll()", TestDelayerService::releaseAll));
+        }
+
+        @Test
+        @DisplayName("Should cancel a delayer provisioned concurrently with close")
+        void close_racingWithProvisioning_rejectsDelayAndCancelsDelayer() throws Exception {
+            CountDownLatch provisioning = new CountDownLatch(1);
+            CountDownLatch allowProvisioningToFinish = new CountDownLatch(1);
+            AtomicReference<StubDelayer> providedDelayer = new AtomicReference<>();
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            service.setConfigurer(
+                    delayer -> {
+                        providedDelayer.set(delayer);
+                        provisioning.countDown();
+                        try {
+                            allowProvisioningToFinish.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(e);
+                        }
+                    });
+
+            Thread worker =
+                    new Thread(
+                            () -> {
+                                try {
+                                    service.delay(System.nanoTime(), 0, TimeUnit.NANOSECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+
+            worker.start();
+            try {
+                assertTrue(provisioning.await(2, TimeUnit.SECONDS));
+                service.close();
+            } finally {
+                allowProvisioningToFinish.countDown();
+            }
+            worker.join(2000);
+
+            assertFalse(worker.isAlive(), "worker should finish after provisioning is released");
+            assertInstanceOf(IllegalStateException.class, thrown.get());
+            assertNotNull(providedDelayer.get());
+            assertTrue(providedDelayer.get().isCanceled());
         }
 
         @Test
