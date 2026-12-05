@@ -68,8 +68,8 @@ class AdaptiveDelayerServiceTest {
             assertEquals(MIN_SPIN, service.getMinSpinWindow());
             assertEquals(MAX_SPIN, service.getMaxSpinWindow());
             assertEquals(THRESHOLD_FACTOR, service.getSpinThresholdFactor());
-            assertEquals(DECREASE_SMOOTHING, service.getResolutionDecreaseSmoothing());
-            assertEquals(INCREASE_SMOOTHING, service.getResolutionIncreaseSmoothing());
+            assertEquals(DECREASE_SMOOTHING, service.getSpinWindowDecreaseSmoothing());
+            assertEquals(INCREASE_SMOOTHING, service.getSpinWindowIncreaseSmoothing());
         }
 
         @Test
