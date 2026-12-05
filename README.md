@@ -23,7 +23,8 @@ lifecycle management (`DelayerService`).
   into a sticky `CANCELED` or `INTERRUPTED` state—preserving the thread's interrupt status on external interruption—and
   preventing subsequent delays until `reset()` is explicitly invoked on that thread.
 - **Resource Lifecycle & Terminated Thread Cleanup:** Reclaim registry entries explicitly via `release()` or
-  `release(Thread)` when a thread finishes, or rely on automatic expunging of terminated threads.
+  `release(Thread)` when a thread finishes. Dead-thread entries are also expunged during a subsequent delayer
+  provisioning operation; they may remain registered until then.
   `DelayerService` implements `AutoCloseable` with idempotent `close()` semantics, rejecting post-close operations with
   `IllegalStateException`.
 
@@ -36,9 +37,9 @@ profiles and CPU overhead budgets:
   (`LockSupport.parkNanos`)
   and aggressive spinning (`Thread.onSpinWait()`) based on an exponentially smoothed calibration of OS scheduler jitter.
   Provides configurable tuning parameters for a balanced, general-purpose profile across mixed workloads.
-- **`SpinWaitDelayer` / `SpinWaitDelayerService`:** Engineered for ultra-low latency, jitter-sensitive hot paths. Uses
-  busy-waiting (`Thread.onSpinWait()`) to achieve nanosecond-level accuracy at the expense of continuous CPU core
-  utilization.
+- **`SpinWaitDelayer` / `SpinWaitDelayerService`:** Designed for low-latency, jitter-sensitive hot paths. Uses
+  busy-waiting (`Thread.onSpinWait()`) to avoid parking overhead, at the expense of continuous CPU core utilization;
+  actual timing accuracy still depends on OS scheduling and thread preemption.
 - **`StandardParkDelayer` / `StandardParkDelayerService`:** Relies on standard OS thread scheduling primitives
   (`LockSupport.parkNanos`). It is highly CPU-efficient and ideal for microsecond-to-millisecond constraints where
   yielding CPU cycles is mandatory.
@@ -249,52 +250,106 @@ import io.github.nullumie.jdelayer.CanceledDelayException;
 import io.github.nullumie.jdelayer.DelayerService;
 import io.github.nullumie.jdelayer.InterruptedDelayException;
 
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 public class PersistentLoopDelayerServiceExample {
+    private static void awaitDelaying(DelayerService delayerService, Thread thread)
+            throws InterruptedException {
+        long start = System.nanoTime();
+        long timeout = TimeUnit.SECONDS.toNanos(5);
+        while (!delayerService.isDelaying(thread)) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Interrupted while waiting for worker delay");
+            }
+            if (System.nanoTime() - start >= timeout) {
+                throw new IllegalStateException("Worker did not enter a delay in time");
+            }
+            Thread.onSpinWait();
+        }
+    }
+
     public static void main(String[] args) throws InterruptedException {
         try (DelayerService delayerService = new AdaptiveDelayerService(
                 2_000_000, 15_625_000, 0.5, 0.0025d, 0.10d
         );
              ExecutorService executor = Executors.newFixedThreadPool(2)) {
 
+            CountDownLatch workersReady = new CountDownLatch(2);
+            CountDownLatch cancellationsHandled = new CountDownLatch(2);
+            CountDownLatch secondDelaysCompleted = new CountDownLatch(2);
+            AtomicInteger workerIndex = new AtomicInteger();
+            AtomicReferenceArray<Thread> workerThreads = new AtomicReferenceArray<>(2);
+
             Runnable workerTask = () -> {
+                workerThreads.set(workerIndex.getAndIncrement(), Thread.currentThread());
+                workersReady.countDown();
                 String name = Thread.currentThread().getName();
                 boolean running = true;
+                boolean canceledOnce = false;
                 while (running) {
                     try {
                         System.out.println("[" + name + "] Tick at: " + System.nanoTime());
-                        delayerService.delay(100, TimeUnit.MILLISECONDS);
+                        delayerService.delay(
+                                canceledOnce ? 100 : 1,
+                                canceledOnce ? TimeUnit.MILLISECONDS : TimeUnit.DAYS);
+                        if (canceledOnce) {
+                            secondDelaysCompleted.countDown();
+                            running = false;
+                        }
                     } catch (CanceledDelayException e) {
                         System.out.println("[" + name + "] Current tick canceled; resetting for next iteration.");
                         if (!delayerService.isClosed()) {
                             delayerService.reset();
+                            canceledOnce = true;
+                            cancellationsHandled.countDown();
                         } else {
                             running = false;
                         }
                     } catch (InterruptedDelayException e) {
                         System.out.println("[" + name + "] Worker interrupted; releasing and shutting down.");
-                        if (!delayerService.isClosed()) {
-                            delayerService.release();
-                        }
                         running = false;
                     }
+                }
+                if (!delayerService.isClosed()) {
+                    delayerService.release();
                 }
             };
 
             executor.submit(workerTask);
             executor.submit(workerTask);
 
-            // Cancel all active delays mid-flight; workers will reset() and continue
-            Thread.sleep(350);
-            delayerService.cancelAll();
+            try {
+                if (!workersReady.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Workers did not start in time");
+                }
+                awaitDelaying(delayerService, workerThreads.get(0));
+                awaitDelaying(delayerService, workerThreads.get(1));
 
-            // Interrupt workers to trigger clean loop exit and release()
-            Thread.sleep(350);
-            executor.shutdownNow();
-            executor.awaitTermination(5, TimeUnit.SECONDS);
+                // Cancel both active delays; each worker resets and completes one more delay.
+                delayerService.cancelAll();
+                if (!cancellationsHandled.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Workers did not handle cancellation in time");
+                }
+                if (!secondDelaysCompleted.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Workers did not complete their next delay in time");
+                }
+
+                // Both workers have reused their delayers successfully; shut down normally.
+                executor.shutdown();
+                if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Workers did not shut down in time");
+                }
+            } finally {
+                if (!executor.isTerminated()) {
+                    delayerService.cancelAll();
+                    executor.shutdownNow();
+                }
+            }
         }
     }
 }
