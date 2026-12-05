@@ -4,15 +4,14 @@ Guidance for AI coding agents working in **JDelayer** (`io.github.nullumie.jdela
 
 ## Build, format, and test
 
-Use the Maven Wrapper: `./mvnw` on Unix/macOS or `.\mvnw.cmd` in Windows PowerShell. The default `feature` profile skips tests and Spotless. Override both properties for compile/test commands so test sources are processed and the Spotless check bound to `validate` runs:
+Use the Maven Wrapper: `./mvnw` on Unix/macOS or `.\mvnw.cmd` in Windows PowerShell. The default `feature` profile skips tests and Spotless; use the `integration` profile for compile/test commands to enable both. The profile also disables publishing skips, but the commands below stop before publishing goals, so do not use it casually with publishing commands such as `deploy`:
 
-- Compile main and test sources: `./mvnw test-compile -Dmaven.test.skip=false -Dspotless.skip=false`
-- Run the full test suite: `./mvnw test -Dmaven.test.skip=false -Dspotless.skip=false`
-- Run one test class: `./mvnw test -Dmaven.test.skip=false -Dspotless.skip=false -Dtest=ClassNameTest`
+- Compile main and test sources: `./mvnw test-compile -Pintegration`
+- Run the full test suite: `./mvnw test -Pintegration`
+- Run one test class: `./mvnw test -Pintegration -Dtest=ClassNameTest`
 - Format Java and apply license headers: `./mvnw spotless:apply -Dspotless.skip=false`
 - Check formatting and license headers: `./mvnw spotless:check -Dspotless.skip=false`
 - Validate and generate Javadocs: `./mvnw javadoc:javadoc`
-- Run integration checks: `./mvnw test -Pintegration` (enables Spotless and tests; the `test` lifecycle does not reach publishing goals).
 
 Replace `./mvnw` with `.\mvnw.cmd` in these commands on Windows PowerShell.
 
