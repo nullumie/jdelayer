@@ -46,12 +46,11 @@ Tests use JUnit 6 and the JUnit Platform Suite:
 
 ## Maintenance
 
-Before finishing any task, update:
+Before finishing, review the following and update as applicable:
 
 - **Agent usage guide:** Keep `docs/llm/usage.txt` synchronized with the library's actual public API, implementation behavior, and recommended usage. Whenever a change affects how the library is used, review and update the guide; verify every API name, behavior, and example against the source and tests, and do not document unsupported or assumed behavior.
 - **Javadocs** on any modified public or protected APIs (including `@param`, `@return`, `@throws`, `@see`, and thread-safety or state-transition guarantees). Run `./mvnw javadoc:javadoc` when API signatures, exceptions, or documented behaviors change to ensure Javadocs build cleanly without warnings or broken links.
-- **`llms.txt` and `README.md`** (if affected) in the project root when you change:
-  - Any public or protected API (types, methods, constructors, exceptions, constants, or configuration options).
-  - Project metadata in the build file (version, package/group, artifact name, language/runtime version, or license).
+- **`llms.txt`:** Keep this compact reference accurate and complete. Review and update it whenever a code, documentation, or project-metadata change makes any information it contains inaccurate, incomplete, or out of date. This includes (but is not limited to) public or protected APIs, documented behavior and implementation characteristics, usage guidance, project metadata, and links. Verify claims against the source and tests; do not turn this file into an exhaustive API catalog.
+- **`README.md`:** Review and update it whenever a change makes its user-facing information inaccurate or incomplete, including affected API descriptions, installation metadata, behavior, examples, or links.
 
-Match the existing format and style of all documentation files. Do not edit `AGENTS.md` directly. If a task changes build commands, test conventions, dependency versions, or architecture invariants documented here, list the needed `AGENTS.md` updates in your final summary.
+Match the existing format and style of all documentation files. Edit `AGENTS.md` only when the task explicitly requests a change to this guide; if a task changes build commands, test conventions, dependency versions, or architecture invariants documented here, list the needed `AGENTS.md` updates in your final summary.
