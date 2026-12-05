@@ -75,8 +75,10 @@ public interface DelayerService extends AutoCloseable {
     boolean hasDelayer(Thread thread);
 
     /**
-     * Releases the specified thread, removing its delayer context and canceling its delayer. Any
-     * in-flight delay on that thread will fail with {@link CanceledDelayException}.
+     * Releases the specified thread, removing its delayer context and attempting to cancel its
+     * delayer. If cancellation succeeds while a delay is in flight, that delay will fail with
+     * {@link CanceledDelayException}; a delayer already in the interrupted state remains
+     * interrupted.
      *
      * @param thread the target thread
      * @return {@code true} if a delayer context was registered for the thread and released; {@code
@@ -87,8 +89,9 @@ public interface DelayerService extends AutoCloseable {
     boolean release(Thread thread);
 
     /**
-     * Releases all threads, canceling all delayers and clearing all internal contexts. Any
-     * in-flight delays will fail with {@link CanceledDelayException}.
+     * Releases all threads, attempting to cancel their delayers and clearing all internal contexts.
+     * In-flight delays whose delayers transition to the canceled state will fail with {@link
+     * CanceledDelayException}; delayers already in the interrupted state remain interrupted.
      *
      * @return {@code true} if at least one delayer context was registered and released; {@code
      *     false} otherwise
@@ -154,8 +157,9 @@ public interface DelayerService extends AutoCloseable {
     void delay(long deadline) throws InterruptedDelayException, CanceledDelayException;
 
     /**
-     * Cancels the delayer associated with the specified thread, interrupting any active delay and
-     * preventing subsequent delays until {@link #reset()} is called.
+     * Attempts to cancel the delayer associated with the specified thread, waking any active delay
+     * without interrupting its thread if cancellation succeeds. Subsequent delays on a canceled
+     * delayer fail until {@link #reset()} is called.
      *
      * @param thread the target thread
      * @return {@code true} if the delayer for {@code thread} transitioned to canceled; {@code
@@ -166,8 +170,9 @@ public interface DelayerService extends AutoCloseable {
     boolean cancel(Thread thread);
 
     /**
-     * Cancels all delayers managed by this service, interrupting any active delays and preventing
-     * subsequent delays until {@link #reset()} is called on each thread.
+     * Attempts to cancel all delayers managed by this service, waking active delays without
+     * interrupting their threads when cancellation succeeds. Subsequent delays on canceled delayers
+     * fail until {@link #reset()} is called on each thread.
      *
      * @return {@code true} if at least one delayer transitioned to canceled; {@code false}
      *     otherwise
@@ -177,8 +182,9 @@ public interface DelayerService extends AutoCloseable {
 
     /**
      * Resets the delayer associated with the current thread from a canceled or interrupted state
-     * back to idle so it can be reused for subsequent delays, clearing any stale interrupt flag on
-     * the thread.
+     * back to idle so it can be reused for subsequent delays. If reset from the interrupted state,
+     * this also clears the current thread's interrupt flag; resetting from the canceled state
+     * leaves the flag unchanged.
      *
      * @return {@code true} if a delayer for the current thread was reset; {@code false} otherwise
      * @throws IllegalStateException if this service is closed
@@ -186,9 +192,11 @@ public interface DelayerService extends AutoCloseable {
     boolean reset();
 
     /**
-     * Closes the service, forcefully canceling all delayers and releasing all thread contexts. Any
-     * in-flight delays will fail with {@link CanceledDelayException}, and subsequent service
-     * operations will throw {@link IllegalStateException}.
+     * Closes the service, releasing all thread contexts and attempting to cancel their delayers.
+     * In-flight delays whose delayers transition to the canceled state will fail with {@link
+     * CanceledDelayException}; delayers already in the interrupted state remain interrupted.
+     * Subsequent operations other than {@link #isClosed()} and {@code close()} throw {@link
+     * IllegalStateException}.
      */
     @Override
     void close();
