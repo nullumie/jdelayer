@@ -1,0 +1,52 @@
+# JDelayer
+
+> Lightweight, high-precision Java 21+ concurrency library for low-latency, cancelable thread delays.
+
+- **Package:** `io.github.nullumie.jdelayer`
+- **Artifact:** `io.github.nullumie:jdelayer:2.0.0` (Java 21+, LGPL-3.0-only)
+
+## Core API (`Delayer` & `AbstractDelayer`)
+
+Thread-bound synchronous delay boundary: `delay(...)` and `reset()` must be called on the bound thread and throw `WrongThreadException` otherwise. `cancel()` and state inspection are safe from any thread.
+
+- `void delay(long duration, TimeUnit unit)`: Blocks for `duration` from `System.nanoTime()`.
+- `void delay(long startNanoTime, long duration, TimeUnit unit)`: Blocks for `duration` relative to `startNanoTime`.
+- `void delay(long deadline)`: Blocks until absolute `System.nanoTime()` deadline.
+- Nonpositive durations return immediately after thread-confinement and state checks.
+- `boolean cancel()`: Thread-safe; attempts to transition to sticky `CANCELED` state. For an active delay it signals the bound thread via `LockSupport.unpark(Thread)` without interrupting it; parked waits can resume, while busy-wait implementations observe cancellation at their next state check. Returns `false` if already canceled or interrupted.
+- `boolean reset()`: Resets `CANCELED` or `INTERRUPTED` to idle for reuse. Only resetting from `INTERRUPTED` clears the bound thread's interrupt flag via `Thread.interrupted()`; resetting from `CANCELED` leaves the flag unchanged. Returns `false` in other states.
+- `boolean isDelaying()`, `boolean isCanceled()`, `boolean isInterrupted()`: State inspection (`isInterrupted()` also checks live `thread.isInterrupted()` unless `CANCELED`).
+- **Lifecycle Rules:** Re-entrant `delay()` calls throw `IllegalStateException`. Sticky states fail immediately on `delay()`—even when `duration <= 0` or `deadline` has passed—until `reset()` is called.
+- **Custom Subclasses:** Extend `AbstractDelayer(Thread)` and implement `protected abstract void onDelay(long deadline)` (must restore `Thread.currentThread().interrupt()` if catching `InterruptedException`).
+
+## Multi-Thread Management (`DelayerService extends AutoCloseable`)
+
+Thread-safe registry lazily provisioning per-thread `Delayer` instances on the first `delay(...)` call. When provisioning a delayer for a thread without a registered one, it expunges entries for terminated threads (`!thread.isAlive()`), removing them and attempting cancellation. All methods except `isClosed()` and `close()` throw `IllegalStateException` once closed.
+
+- **Delays & Reset (current thread):** `delay(long, TimeUnit)`, `delay(long, long, TimeUnit)`, `delay(long)`, `boolean reset()`.
+- **Cancellation vs. Release:** `cancel(Thread)` / `cancelAll()` attempt to transition mapped delayers to `CANCELED` while keeping them registered; already interrupted delayers remain interrupted. `release()` / `release(Thread)` / `releaseAll()` remove contexts and attempt cancellation; releasing an already interrupted delayer does not change its state.
+- **Closure & Inspection:** `void close()` (idempotent; releases all contexts and attempts cancellation; already interrupted delayers remain interrupted), `boolean isClosed()`, `boolean hasDelayer(Thread)`, `boolean isDelaying(Thread)`, `boolean isCanceled(Thread)`, `boolean isInterrupted(Thread)`.
+- **Custom Subclasses:** Extend `AbstractDelayerService`, use `protected final @Nullable Delayer getDelayer(Thread)`, and implement `protected abstract Delayer onProvideDelayer(Thread)` (must return non-null without re-entrantly mutating the registry).
+
+## Implementations
+
+- **`AdaptiveDelayer` / `AdaptiveDelayerService`**: Hybrid `LockSupport.parkNanos` + `Thread.onSpinWait()`; each delayer adapts its spin window from bounded park overshoot using separate increase/decrease EMA factors.
+  - `AdaptiveDelayer(Thread thread, long minSpinWindow, long maxSpinWindow, double spinThresholdFactor, double spinWindowDecreaseSmoothing, double spinWindowIncreaseSmoothing)`
+  - `AdaptiveDelayerService(long minSpinWindow, long maxSpinWindow, double spinThresholdFactor, double spinWindowDecreaseSmoothing, double spinWindowIncreaseSmoothing)`
+  - Constraints: `minSpinWindow >= 0`, `maxSpinWindow >= minSpinWindow`, factors in `[0.0, 1.0]`.
+  - Getters: `getMinSpinWindow()`, `getMaxSpinWindow()`, `getSpinThresholdFactor()`, `getSpinWindowDecreaseSmoothing()`, `getSpinWindowIncreaseSmoothing()`, `getSpinWindow()`, and `AdaptiveDelayerService#getSpinWindow(Thread)` (returns `0` if unregistered).
+- **`SpinWaitDelayer` / `SpinWaitDelayerService`**: Busy-wait (`Thread.onSpinWait()`), trading high CPU use for avoiding OS-parking wakeup overhead.
+  - `SpinWaitDelayer(Thread thread)` | `SpinWaitDelayerService()`
+- **`StandardParkDelayer` / `StandardParkDelayerService`**: OS parking (`LockSupport.parkNanos`) to minimize active CPU use while waiting, with scheduler-dependent wakeup latency.
+  - `StandardParkDelayer(Thread thread)` | `StandardParkDelayerService()`
+
+## Exceptions
+
+- `CanceledDelayException` & `InterruptedDelayException`: Both extend `InterruptedException`. An interrupted delay preserves the bound thread's interrupt flag; only resetting the delayer from `INTERRUPTED` clears it. Cancellation does not interrupt the thread.
+- `WrongThreadException`: Unchecked (`RuntimeException`) thrown on unauthorized thread access.
+
+## Links
+
+- [README](README.md): Installation snippets, performance profiles, and runnable code examples.
+- [License](LICENSE.md): GNU Lesser General Public License v3.0 only (LGPL-3.0-only).
+- [GitHub Repository](https://github.com/nullumie/jdelayer): Source code, issue tracker, and releases.
