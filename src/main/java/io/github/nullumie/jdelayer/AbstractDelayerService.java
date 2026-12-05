@@ -41,16 +41,15 @@ import org.jspecify.annotations.Nullable;
  *       #cancelAll()} transitions mapped delayers into a canceled state while keeping them
  *       registered. Releasing via {@link #release(Thread)} or {@link #releaseAll()} removes the
  *       delayers from the registry and cancels them.
- *   <li><b>Closure Semantics:</b> Invoking {@link #close()} transitions the service into a
- *       terminal closed state, releasing and canceling all tracked delayers. Any subsequent
- *       operations (other than {@link #isClosed()} and repeated {@link #close()} calls) throw
- *       {@link IllegalStateException}.
+ *   <li><b>Closure Semantics:</b> Invoking {@link #close()} transitions the service into a terminal
+ *       closed state, releasing and canceling all tracked delayers. Any subsequent operations
+ *       (other than {@link #isClosed()} and repeated {@link #close()} calls) throw {@link
+ *       IllegalStateException}.
  * </ul>
  *
  * @see DelayerService
  * @see Delayer
  */
-
 public abstract class AbstractDelayerService implements DelayerService, AutoCloseable {
 
     private static final String NULL_THREAD_MSG = "thread must not be null";

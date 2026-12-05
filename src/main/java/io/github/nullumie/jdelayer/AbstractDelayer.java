@@ -39,8 +39,8 @@ import java.util.concurrent.locks.LockSupport;
  *       immediately throw {@link CanceledDelayException} or {@link InterruptedDelayException} until
  *       {@link #reset()} is called on the bound thread.
  *   <li><b>Non-Interrupting Cancellation:</b> Cancellation wakes the bound thread via {@link
- *       LockSupport#unpark(Thread)} rather than thread interruption, leaving the thread's
- *       interrupt status untouched.
+ *       LockSupport#unpark(Thread)} rather than thread interruption, leaving the thread's interrupt
+ *       status untouched.
  *   <li><b>Interrupt Preservation:</b> External interrupts are preserved on the bound thread when
  *       {@code delay} exits with {@link InterruptedDelayException} and are only cleared if {@link
  *       #reset()} is explicitly invoked while interrupted.
