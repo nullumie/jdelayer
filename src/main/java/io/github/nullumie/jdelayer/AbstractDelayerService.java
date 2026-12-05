@@ -96,6 +96,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     @Override
     public final void delay(long startNanoTime, long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
+        ensureNotClosed();
         Objects.requireNonNull(unit, NULL_TIME_UNIT_MSG);
         Thread thread = Thread.currentThread();
         Delayer delayer = getOrCreateDelayer(thread);
