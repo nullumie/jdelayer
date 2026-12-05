@@ -49,6 +49,7 @@ Tests use JUnit 6 and the JUnit Platform Suite:
 
 Before finishing any task, update:
 
+- **Agent usage guide:** Keep `docs/llm/usage.txt` synchronized with the library's actual public API, implementation behavior, and recommended usage. Whenever a change affects how the library is used, review and update the guide; verify every API name, behavior, and example against the source and tests, and do not document unsupported or assumed behavior.
 - **Javadocs** on any modified public or protected APIs (including `@param`, `@return`, `@throws`, `@see`, and thread-safety or state-transition guarantees). Run `./mvnw javadoc:javadoc` when API signatures, exceptions, or documented behaviors change to ensure Javadocs build cleanly without warnings or broken links.
 - **`llms.txt` and `README.md`** (if affected) in the project root when you change:
   - Any public or protected API (types, methods, constructors, exceptions, constants, or configuration options).
