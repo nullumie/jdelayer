@@ -30,8 +30,8 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     private final long minSpinWindow;
     private final long maxSpinWindow;
     private final double spinThresholdFactor;
-    private final double resolutionDecreaseSmoothing;
-    private final double resolutionIncreaseSmoothing;
+    private final double spinWindowDecreaseSmoothing;
+    private final double spinWindowIncreaseSmoothing;
 
     /**
      * Constructs an {@code AdaptiveDelayerService} with the specified calibration profile.
@@ -41,9 +41,9 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
      *     minSpinWindow})
      * @param spinThresholdFactor multiplier applied to the current spin window to determine when to
      *     transition from parking to spinning (must be within {@code [0.0, 1.0]})
-     * @param resolutionDecreaseSmoothing exponential smoothing factor applied when observed OS
+     * @param spinWindowDecreaseSmoothing exponential smoothing factor applied when observed OS
      *     jitter is lower than the current spin window (must be within {@code [0.0, 1.0]})
-     * @param resolutionIncreaseSmoothing exponential smoothing factor applied when observed OS
+     * @param spinWindowIncreaseSmoothing exponential smoothing factor applied when observed OS
      *     jitter is greater than or equal to the current spin window (must be within {@code [0.0,
      *     1.0]})
      * @throws IllegalArgumentException if any parameter falls outside its valid range or is {@code
@@ -53,15 +53,15 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
             long minSpinWindow,
             long maxSpinWindow,
             double spinThresholdFactor,
-            double resolutionDecreaseSmoothing,
-            double resolutionIncreaseSmoothing) {
+            double spinWindowDecreaseSmoothing,
+            double spinWindowIncreaseSmoothing) {
         this.minSpinWindow = AdaptiveDelayer.validateMinSpinWindow(minSpinWindow);
         this.maxSpinWindow = AdaptiveDelayer.validateMaxSpinWindow(minSpinWindow, maxSpinWindow);
         this.spinThresholdFactor = AdaptiveDelayer.validateFactorRange(spinThresholdFactor);
-        this.resolutionDecreaseSmoothing =
-                AdaptiveDelayer.validateFactorRange(resolutionDecreaseSmoothing);
-        this.resolutionIncreaseSmoothing =
-                AdaptiveDelayer.validateFactorRange(resolutionIncreaseSmoothing);
+        this.spinWindowDecreaseSmoothing =
+                AdaptiveDelayer.validateFactorRange(spinWindowDecreaseSmoothing);
+        this.spinWindowIncreaseSmoothing =
+                AdaptiveDelayer.validateFactorRange(spinWindowIncreaseSmoothing);
     }
 
     /**
@@ -96,8 +96,8 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
      *
      * @return the decrease smoothing coefficient
      */
-    public double getResolutionDecreaseSmoothing() {
-        return resolutionDecreaseSmoothing;
+    public double getSpinWindowDecreaseSmoothing() {
+        return spinWindowDecreaseSmoothing;
     }
 
     /**
@@ -105,8 +105,8 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
      *
      * @return the increase smoothing coefficient
      */
-    public double getResolutionIncreaseSmoothing() {
-        return resolutionIncreaseSmoothing;
+    public double getSpinWindowIncreaseSmoothing() {
+        return spinWindowIncreaseSmoothing;
     }
 
     /**
@@ -133,8 +133,8 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
                 minSpinWindow,
                 maxSpinWindow,
                 spinThresholdFactor,
-                resolutionDecreaseSmoothing,
-                resolutionIncreaseSmoothing);
+                spinWindowDecreaseSmoothing,
+                spinWindowIncreaseSmoothing);
     }
 
     @Override
@@ -146,10 +146,10 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
                 + maxSpinWindow
                 + ", spinThresholdFactor="
                 + spinThresholdFactor
-                + ", resolutionDecreaseSmoothing="
-                + resolutionDecreaseSmoothing
-                + ", resolutionIncreaseSmoothing="
-                + resolutionIncreaseSmoothing
+                + ", spinWindowDecreaseSmoothing="
+                + spinWindowDecreaseSmoothing
+                + ", spinWindowIncreaseSmoothing="
+                + spinWindowIncreaseSmoothing
                 + ']';
     }
 }
