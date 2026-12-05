@@ -26,12 +26,31 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Skeletal implementation providing a thread-safe registry foundation for {@link DelayerService}
- * implementations.
+ * Skeletal implementation providing a thread-safe, per-thread registry foundation for {@link
+ * DelayerService} implementations.
+ *
+ * <p><b>Registry &amp; Lifecycle Semantics:</b>
+ *
+ * <ul>
+ *   <li><b>Lazy Provisioning:</b> Delayers are created on demand via {@link
+ *       #onProvideDelayer(Thread)} the first time a thread invokes a {@code delay} operation.
+ *   <li><b>Automatic Expunging:</b> Entries bound to terminated threads ({@link Thread#isAlive()}
+ *       returning {@code false}) are automatically canceled and removed during new delayer
+ *       provisioning to prevent memory leaks.
+ *   <li><b>Cancellation vs. Release:</b> Canceling via {@link #cancel(Thread)} or {@link
+ *       #cancelAll()} transitions mapped delayers into a canceled state while keeping them
+ *       registered. Releasing via {@link #release(Thread)} or {@link #releaseAll()} removes the
+ *       delayers from the registry and cancels them.
+ *   <li><b>Closure Semantics:</b> Invoking {@link #close()} transitions the service into a
+ *       terminal closed state, releasing and canceling all tracked delayers. Any subsequent
+ *       operations (other than {@link #isClosed()} and repeated {@link #close()} calls) throw
+ *       {@link IllegalStateException}.
+ * </ul>
  *
  * @see DelayerService
  * @see Delayer
  */
+
 public abstract class AbstractDelayerService implements DelayerService, AutoCloseable {
 
     private static final String NULL_THREAD_MSG = "thread must not be null";
