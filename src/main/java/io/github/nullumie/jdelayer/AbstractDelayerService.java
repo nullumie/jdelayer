@@ -35,15 +35,17 @@ import org.jspecify.annotations.Nullable;
  *   <li><b>Lazy Provisioning:</b> Delayers are created on demand via {@link
  *       #onProvideDelayer(Thread)} the first time a thread invokes a {@code delay} operation.
  *   <li><b>Automatic Expunging:</b> Entries bound to terminated threads ({@link Thread#isAlive()}
- *       returning {@code false}) are automatically canceled and removed during new delayer
- *       provisioning to prevent memory leaks.
+ *       returning {@code false}) are automatically removed during new delayer provisioning to
+ *       prevent memory leaks, and cancellation is attempted on their delayers.
  *   <li><b>Cancellation vs. Release:</b> Canceling via {@link #cancel(Thread)} or {@link
- *       #cancelAll()} transitions mapped delayers into a canceled state while keeping them
- *       registered. Releasing via {@link #release(Thread)} or {@link #releaseAll()} removes the
- *       delayers from the registry and cancels them.
+ *       #cancelAll()} attempts to transition mapped delayers into a canceled state while keeping
+ *       them registered. Releasing via {@link #release(Thread)} or {@link #releaseAll()} removes
+ *       the delayers from the registry and attempts to cancel them. A delayer already in the
+ *       interrupted state remains interrupted.
  *   <li><b>Closure Semantics:</b> Invoking {@link #close()} transitions the service into a terminal
- *       closed state, releasing and canceling all tracked delayers. Any subsequent operations
- *       (other than {@link #isClosed()} and repeated {@link #close()} calls) throw {@link
+ *       closed state, releasing all tracked delayers and attempting to cancel them. Delayers
+ *       already in the interrupted state remain interrupted. Any subsequent operations (other than
+ *       {@link #isClosed()} and repeated {@link #close()} calls) throw {@link
  *       IllegalStateException}.
  * </ul>
  *
