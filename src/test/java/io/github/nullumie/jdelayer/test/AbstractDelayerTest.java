@@ -180,6 +180,45 @@ class AbstractDelayerTest {
             assertFalse(delayer.isDelaying());
         }
 
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("immediateCompletionCalls")
+        @DisplayName("Should enforce thread confinement before returning for immediate inputs")
+        void immediateCalls_fromWrongThread_throwWrongThreadException(DelayerCall call)
+                throws InterruptedException {
+            Throwable thrown =
+                    runOffThread(
+                            () ->
+                                    assertThrows(
+                                            WrongThreadException.class,
+                                            () -> call.invoke(delayer)));
+
+            assertNull(thrown);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("immediateCompletionCalls")
+        @DisplayName("Should reject immediate inputs while canceled")
+        void immediateCalls_whileCanceled_throwCanceledDelayException(DelayerCall call) {
+            assertTrue(delayer.cancel());
+
+            assertThrows(CanceledDelayException.class, () -> call.invoke(delayer));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("immediateCompletionCalls")
+        @DisplayName("Should reject immediate inputs while interrupted")
+        void immediateCalls_whileInterrupted_throwInterruptedDelayException(DelayerCall call) {
+            Thread.currentThread().interrupt();
+            try {
+                assertThrows(InterruptedDelayException.class, () -> call.invoke(delayer));
+                assertTrue(Thread.currentThread().isInterrupted());
+                assertThrows(InterruptedDelayException.class, () -> call.invoke(delayer));
+                assertTrue(Thread.currentThread().isInterrupted());
+            } finally {
+                Thread.interrupted();
+            }
+        }
+
         @Test
         @DisplayName("Should execute delay overloads and track DELAYING state accurately")
         void validDelays_executeAndTrackState() {
@@ -243,6 +282,7 @@ class AbstractDelayerTest {
                 assertThrows(
                         InterruptedDelayException.class,
                         () -> delayer.delay(50, TimeUnit.MILLISECONDS));
+                assertTrue(Thread.currentThread().isInterrupted());
                 assertTrue(delayer.isInterrupted());
                 assertFalse(delayer.isDelaying());
 
@@ -250,6 +290,7 @@ class AbstractDelayerTest {
                 assertThrows(
                         InterruptedDelayException.class,
                         () -> delayer.delay(5, TimeUnit.MILLISECONDS));
+                assertTrue(Thread.currentThread().isInterrupted());
             } finally {
                 Thread.interrupted();
             }
@@ -262,6 +303,7 @@ class AbstractDelayerTest {
             CountDownLatch entered = new CountDownLatch(1);
             AtomicReference<Throwable> thrown = new AtomicReference<>();
             AtomicReference<TestDelayer> workerDelayer = new AtomicReference<>();
+            AtomicBoolean workerInterrupted = new AtomicBoolean(false);
 
             Thread worker =
                     new Thread(
@@ -271,33 +313,44 @@ class AbstractDelayerTest {
                                 d.setOnDelayAction(
                                         () -> {
                                             entered.countDown();
-                                            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+                                            LockSupport.park();
                                         });
                                 try {
                                     d.delay(10, TimeUnit.SECONDS);
                                 } catch (Throwable t) {
                                     thrown.set(t);
                                 }
+                                workerInterrupted.set(Thread.currentThread().isInterrupted());
                             });
 
             worker.start();
-            assertTrue(entered.await(2, TimeUnit.SECONDS));
+            try {
+                assertTrue(entered.await(2, TimeUnit.SECONDS));
 
-            worker.interrupt();
-            worker.join(2000);
+                worker.interrupt();
+                worker.join(2000);
 
-            assertFalse(worker.isAlive());
-            assertInstanceOf(InterruptedDelayException.class, thrown.get());
-            assertTrue(workerDelayer.get().isInterrupted());
-            assertFalse(workerDelayer.get().isDelaying());
+                assertFalse(worker.isAlive());
+                assertInstanceOf(InterruptedDelayException.class, thrown.get());
+                assertTrue(workerInterrupted.get());
+                assertTrue(workerDelayer.get().isInterrupted());
+                assertFalse(workerDelayer.get().isDelaying());
+            } finally {
+                if (worker.isAlive()) {
+                    worker.interrupt();
+                    worker.join(2000);
+                }
+            }
         }
 
         @Test
-        @DisplayName("Should cancel active delay from another thread and reject subsequent delays")
-        void externalCancel_duringDelay_cancelsAndInterrupts() throws Exception {
+        @DisplayName("Should cancel active delay without interrupting and reject subsequent delays")
+        void externalCancel_duringDelay_cancelsWithoutInterrupting() throws Exception {
             CountDownLatch entered = new CountDownLatch(1);
             AtomicReference<Throwable> thrown = new AtomicReference<>();
+            AtomicReference<Throwable> followUpThrown = new AtomicReference<>();
             AtomicReference<TestDelayer> workerDelayer = new AtomicReference<>();
+            AtomicBoolean workerInterrupted = new AtomicBoolean(false);
 
             Thread worker =
                     new Thread(
@@ -307,30 +360,42 @@ class AbstractDelayerTest {
                                 d.setOnDelayAction(
                                         () -> {
                                             entered.countDown();
-                                            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+                                            LockSupport.park();
                                         });
                                 try {
                                     d.delay(10, TimeUnit.SECONDS);
                                 } catch (Throwable t) {
                                     thrown.set(t);
                                 }
-                                // Subsequent call while CANCELED must also throw
-                                // CanceledDelayException
-                                assertThrows(
-                                        CanceledDelayException.class,
-                                        () -> d.delay(5, TimeUnit.MILLISECONDS));
+                                try {
+                                    assertThrows(
+                                            CanceledDelayException.class,
+                                            () -> d.delay(5, TimeUnit.MILLISECONDS));
+                                } catch (Throwable t) {
+                                    followUpThrown.set(t);
+                                }
+                                workerInterrupted.set(Thread.currentThread().isInterrupted());
                             });
 
             worker.start();
-            assertTrue(entered.await(2, TimeUnit.SECONDS));
+            try {
+                assertTrue(entered.await(2, TimeUnit.SECONDS));
 
-            assertTrue(workerDelayer.get().cancel());
-            worker.join(2000);
+                assertTrue(workerDelayer.get().cancel());
+                worker.join(2000);
 
-            assertFalse(worker.isAlive());
-            assertInstanceOf(CanceledDelayException.class, thrown.get());
-            assertTrue(workerDelayer.get().isCanceled());
-            assertFalse(workerDelayer.get().isDelaying());
+                assertFalse(worker.isAlive());
+                assertInstanceOf(CanceledDelayException.class, thrown.get());
+                assertNull(followUpThrown.get());
+                assertFalse(workerInterrupted.get());
+                assertTrue(workerDelayer.get().isCanceled());
+                assertFalse(workerDelayer.get().isDelaying());
+            } finally {
+                if (worker.isAlive()) {
+                    worker.interrupt();
+                    worker.join(2000);
+                }
+            }
         }
 
         @Test
@@ -355,6 +420,7 @@ class AbstractDelayerTest {
             assertThrows(
                     InterruptedDelayException.class,
                     () -> delayer.delay(50, TimeUnit.MILLISECONDS));
+            assertTrue(Thread.currentThread().isInterrupted());
             assertTrue(delayer.isInterrupted());
 
             assertTrue(delayer.reset());
