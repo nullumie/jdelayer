@@ -26,8 +26,9 @@ import java.util.concurrent.locks.LockSupport;
  * <p>To balance CPU efficiency with sub-millisecond timing accuracy, this implementation parks the
  * bound thread via {@link LockSupport#parkNanos(long)} for the bulk of the delay duration while
  * reserving a dynamic spin-wait tail ({@link Thread#onSpinWait()}) to absorb operating system
- * scheduler wakeup jitter. The spin window is continuously calibrated using an asymmetric
- * exponential moving average (EMA) of observed park overshoot.
+ * scheduler wakeup jitter. The spin window starts at {@code minSpinWindow} and is continuously
+ * calibrated within {@code [minSpinWindow, maxSpinWindow]} using an asymmetric exponential moving
+ * average (EMA) of bounded park overshoot.
  *
  * @see AbstractDelayer
  * @see Delayer
