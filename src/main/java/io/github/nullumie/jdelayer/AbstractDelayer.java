@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * Skeletal implementation providing thread-containment and lifecycle state management for {@link
+ * Skeletal implementation providing thread-confinement and lifecycle state management for {@link
  * Delayer} implementations.
  *
  * <p><b>State &amp; Lifecycle Semantics:</b>
@@ -34,11 +34,16 @@ import java.util.concurrent.locks.LockSupport;
  *       invoked exclusively on the bound thread; unauthorized access throws {@link
  *       WrongThreadException}.
  *   <li><b>Sticky Terminal States:</b> Both {@link #cancel()} and external thread interruption
- *       transition this delayer into a sticky {@code CANCELED} or {@code INTERRUPTED} state. Any
- *       subsequent {@code delay} calls will immediately throw {@link CanceledDelayException} or
- *       {@link InterruptedDelayException} until {@link #reset()} is called on the bound thread.
- *   <li><b>Interrupt Hygiene:</b> Internal interrupts triggered by {@link #cancel()} are
- *       automatically cleared before {@code delay} exits so they do not leak into downstream code.
+ *       place this delayer into a sticky canceled or interrupted state (observable via {@link
+ *       #isCanceled()} and {@link #isInterrupted()}). Any subsequent {@code delay} calls will
+ *       immediately throw {@link CanceledDelayException} or {@link InterruptedDelayException} until
+ *       {@link #reset()} is called on the bound thread.
+ *   <li><b>Non-Interrupting Cancellation:</b> Cancellation wakes the bound thread via {@link
+ *       LockSupport#unpark(Thread)} rather than thread interruption, leaving the thread's
+ *       interrupt status untouched.
+ *   <li><b>Interrupt Preservation:</b> External interrupts are preserved on the bound thread when
+ *       {@code delay} exits with {@link InterruptedDelayException} and are only cleared if {@link
+ *       #reset()} is explicitly invoked while interrupted.
  * </ul>
  *
  * @see Delayer
