@@ -47,6 +47,7 @@ Thread-safe registry lazily provisioning per-thread `Delayer` instances on the f
 
 ## Links
 
+- [Agent Usage Guide](docs/llm/usage.txt): Practical guidance for agents implementing delays, cancellation, and service lifecycle handling.
 - [README](README.md): Installation snippets, performance profiles, and runnable code examples.
 - [License](LICENSE.md): GNU Lesser General Public License v3.0 only (LGPL-3.0-only).
 - [GitHub Repository](https://github.com/nullumie/jdelayer): Source code, issue tracker, and releases.
