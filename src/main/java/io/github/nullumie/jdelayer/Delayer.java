@@ -90,9 +90,9 @@ public interface Delayer {
     void delay(long deadline) throws InterruptedDelayException, CanceledDelayException;
 
     /**
-     * Transitions this delayer into a sticky canceled state, interrupting the bound thread if a
-     * delay is currently executing and causing any subsequent delay calls to immediately fail with
-     * {@link CanceledDelayException} until {@link #reset()} is called.
+     * Transitions this delayer into a sticky canceled state, waking the bound thread without
+     * interrupting it if a delay is currently executing, and causing any subsequent delay calls to
+     * immediately fail with {@link CanceledDelayException} until {@link #reset()} is called.
      *
      * @return {@code true} if this delayer transitioned to canceled; {@code false} if it was
      *     already canceled or interrupted
@@ -101,7 +101,8 @@ public interface Delayer {
 
     /**
      * Resets the delayer from a canceled or interrupted state back to idle so it can be reused for
-     * subsequent delays, clearing any stale interrupt flag on the bound thread.
+     * subsequent delays. If reset from the interrupted state, this also clears the bound thread's
+     * interrupt flag; resetting from the canceled state leaves the flag unchanged.
      *
      * @return {@code true} if the delayer was reset; {@code false} otherwise
      * @throws WrongThreadException if called from an unauthorized thread
