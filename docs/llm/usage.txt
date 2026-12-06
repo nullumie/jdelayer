@@ -1,22 +1,83 @@
-# JDelayer usage guide for coding agents
+# JDelayer usage guide
 
-Use this guide when adding blocking delays or coordinating their cancellation in this project. The public API is in
-`io.github.nullumie.jdelayer`; Java 21 or newer is required. See `README.md` for installation instructions and longer
-examples, and `llms.txt` for a compact API reference.
+This guide is for AI agents integrating JDelayer as a dependency in another Java project.
 
-## Choose the API
+## Package metadata
 
-- Use a `Delayer` when one thread owns and uses a delay boundary directly.
-- Use a `DelayerService` when multiple threads need delays managed through one shared, thread-safe registry. A service
-  lazily creates a `Delayer` for each thread the first time that thread calls `delay(...)`.
-- Select an implementation for the workload: `StandardParkDelayer` / `StandardParkDelayerService` minimize active CPU
-  use; `SpinWaitDelayer` / `SpinWaitDelayerService` busy-wait and consume CPU for low wake-up overhead; adaptive
-  implementations balance parking and spinning. Timing precision still depends on OS scheduling.
+- **Maven coordinate:** `io.github.nullumie:jdelayer:2.0.0`
+- **Java package:** `io.github.nullumie.jdelayer`
+- **Language/runtime target:** Java 21 or newer
+- **License:** GNU Lesser General Public License v3.0 only (`LGPL-3.0-only`)
+- **Runtime dependencies:** None. JSpecify (`org.jspecify:jspecify:1.0.1`) is declared with Maven `provided` scope; it supplies nullness annotations, not runtime functionality.
 
-## Use a standalone `Delayer`
+### Dependency declarations
 
-Construct the delayer on, or explicitly for, the thread that will call `delay(...)`. The following example binds it to
-the current thread:
+Maven:
+
+```xml
+<dependency>
+    <groupId>io.github.nullumie</groupId>
+    <artifactId>jdelayer</artifactId>
+    <version>2.0.0</version>
+</dependency>
+```
+
+Gradle (Groovy):
+
+```groovy
+implementation 'io.github.nullumie:jdelayer:2.0.0'
+```
+
+Gradle (Kotlin DSL):
+
+```kotlin
+implementation("io.github.nullumie:jdelayer:2.0.0")
+```
+
+## Public API and choosing an implementation
+
+All library types are in `io.github.nullumie.jdelayer`. The package is JSpecify `@NullMarked`; API parameters and return values are non-null by default unless explicitly annotated otherwise.
+
+### Interfaces
+
+- `Delayer` performs synchronous delays on one designated thread. Construct a concrete delayer with the thread that will call its `delay(...)` and `reset()` methods.
+- `DelayerService` provides a thread-safe registry and lifecycle operations for per-thread delayers. A context is created lazily when that thread first calls a service `delay(...)` method.
+
+### Concrete implementations
+
+Each strategy has a standalone `Delayer` and a matching `DelayerService`:
+
+- `StandardParkDelayer` / `StandardParkDelayerService`: parks with `LockSupport.parkNanos`; generally the most CPU-efficient option.
+- `SpinWaitDelayer` / `SpinWaitDelayerService`: busy-waits with `Thread.onSpinWait`; consumes a CPU core while waiting and is intended for short, latency-sensitive waits where that cost is acceptable.
+- `AdaptiveDelayer` / `AdaptiveDelayerService`: parks for most of a delay and spins near the target; adapts a per-delayer spin window based on observed park overshoot.
+
+The three `*Service` implementations create the corresponding concrete delayer for each thread. `AdaptiveDelayer` requires its bound thread and five tuning values; `AdaptiveDelayerService` takes the same five tuning values: minimum and maximum spin window in nanoseconds, spin threshold factor, decrease smoothing, and increase smoothing. The minimum must be non-negative, the maximum must be at least the minimum, and each factor must be in `[0.0, 1.0]`; invalid values (including `NaN`) throw `IllegalArgumentException`. Both adaptive classes expose their configured values; `AdaptiveDelayer.getSpinWindow()` and `AdaptiveDelayerService.getSpinWindow(thread)` expose the current per-delayer window. The service method returns `0` when the thread has no registered adaptive delayer.
+
+`AbstractDelayer` and `AbstractDelayerService` are public abstract extension bases for custom strategies and services, not ready-to-use concrete implementations. A custom `AbstractDelayer` implements `onDelay(deadline)`; if it catches `InterruptedException`, it must restore the current thread's interrupt flag before returning. A custom `AbstractDelayerService` implements `onProvideDelayer(thread)` and must return a delayer bound to that thread; do not call registry-mutating service methods from this hook.
+
+### Exceptions and error types
+
+- `CanceledDelayException` extends `InterruptedException` and indicates explicit cancellation or a delay on a delayer that is already canceled.
+- `InterruptedDelayException` extends `InterruptedException` and indicates external thread interruption or a delay on a delayer already in its interrupted state.
+- `java.lang.WrongThreadException` is thrown when `Delayer.delay(...)` or `Delayer.reset()` is called from a thread other than the one to which that delayer is bound.
+- `IllegalStateException` is thrown for a re-entrant delay on the same delayer and for operations on a closed service.
+- `NullPointerException` can indicate a null required argument (including a time unit or bound/queried thread); invalid adaptive configuration throws `IllegalArgumentException`.
+
+Catch `CanceledDelayException` before `InterruptedDelayException` if the application needs to distinguish cancellation from interruption. Both are checked exceptions and can also be handled as `InterruptedException`.
+
+## Delay timing
+
+The interfaces provide three forms:
+
+- `delay(long duration, TimeUnit unit)` waits for a duration beginning at the call.
+- `delay(long startNanoTime, long duration, TimeUnit unit)` waits until the duration has elapsed relative to a supplied monotonic start timestamp.
+- `delay(long deadline)` waits until an absolute monotonic deadline.
+
+For `startNanoTime` and `deadline`, use timestamps from `System.nanoTime()` and its arithmetic; wall-clock values such as `System.currentTimeMillis()` or `Instant` timestamps are not compatible. A zero or negative duration, or an already-past deadline, completes immediately after the delayer checks thread ownership and canceled/interrupted state. Operating-system scheduling and thread preemption affect actual wake-up timing; these APIs do not promise hard real-time deadlines.
+
+## Standalone thread-bound delays
+
+Create the instance on behalf of the thread that will use it, and invoke `delay(...)` and `reset()` only on that thread. The state queries and `cancel()` are safe from other threads, so another thread can request cancellation without interrupting the bound thread.
 
 ```java
 import io.github.nullumie.jdelayer.CanceledDelayException;
@@ -28,77 +89,52 @@ import java.util.concurrent.TimeUnit;
 Delayer delayer = new StandardParkDelayer(Thread.currentThread());
 try {
     delayer.delay(250, TimeUnit.MILLISECONDS);
-
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
     delayer.delay(deadline);
 } catch (CanceledDelayException e) {
-    // A caller canceled this delay; cancellation does not interrupt the thread.
+    // Cancellation does not set the thread's interrupt flag.
 } catch (InterruptedDelayException e) {
-    // Handle interruption or shut down this worker. The interrupt status is preserved.
+    // The thread's interrupt flag remains set.
 }
 ```
 
-Available forms:
+If the bound thread will reuse the delayer after cancellation or interruption, call `reset()` on that same thread before the next delay. Cancellation and interruption are sticky until reset. Resetting a canceled delayer leaves the interrupt flag alone; resetting an interrupted delayer clears it. A delay on a delayer already in either terminal state throws the matching exception, including for non-positive durations or past deadlines.
 
-- `delay(duration, unit)` delays relative to the call time.
-- `delay(startNanoTime, duration, unit)` delays relative to a monotonic start timestamp.
-- `delay(deadline)` waits until an absolute `System.nanoTime()`-based deadline.
+## Managing worker threads with a service
 
-Use `System.nanoTime()`, not wall-clock time, to calculate deadlines. `delay(...)` and `reset()` must run on the bound
-thread; `cancel()` and state inspections (`isDelaying()`, `isCanceled()`, `isInterrupted()`) are safe from other threads.
-
-## Use a shared `DelayerService`
-
-Call `delay(...)` on the thread that should wait. The service associates that calling thread with its own delayer. For
-example, a worker can use the service like this:
+Use a service when delays come from multiple worker threads and centralized cancellation or cleanup is useful. Every thread calls service `delay(...)` for itself; the service associates and reuses a delayer for that thread. A service can inspect or control a context by `Thread`, but `reset()` resets only the calling thread's context.
 
 ```java
+import io.github.nullumie.jdelayer.CanceledDelayException;
 import io.github.nullumie.jdelayer.DelayerService;
+import io.github.nullumie.jdelayer.InterruptedDelayException;
 import io.github.nullumie.jdelayer.StandardParkDelayerService;
 import java.util.concurrent.TimeUnit;
 
 try (DelayerService service = new StandardParkDelayerService()) {
-    service.delay(250, TimeUnit.MILLISECONDS);
+    try {
+        service.delay(250, TimeUnit.MILLISECONDS);
+    } catch (CanceledDelayException e) {
+        // A caller may cancel this worker with service.cancel(thread) or cancelAll().
+    } catch (InterruptedDelayException e) {
+        // External interruption remains set on this worker thread.
+    }
 }
 ```
 
-From a controller thread, call `service.cancel(workerThread)` to cancel a registered worker's delay, or use
-`service.cancelAll()` to attempt cancellation for all registered workers. These operations do not create a context; a
-cancel can return false if the worker has not yet provisioned its delayer or has no cancelable state.
+Relevant service operations:
 
-`DelayerService` also provides `release()`, `release(Thread)`, `releaseAll()`, `hasDelayer(Thread)`,
-`isDelaying(Thread)`, `isCanceled(Thread)`, `isInterrupted(Thread)`, and `isClosed()`. Inspection does not provision a
-delayer; `hasDelayer(thread)` is false until that thread has called `delay(...)`.
+- `cancel(thread)` and `cancelAll()` attempt to cancel existing contexts but keep them registered. Cancellation wakes an active delay without calling `Thread.interrupt()` and does not change the target's interrupt status.
+- `release(thread)`, `release()` (the calling thread), and `releaseAll()` remove contexts and attempt cancellation. Use release when a worker will no longer reuse its context; release does not wait for the worker to terminate.
+- `isDelaying(thread)`, `isCanceled(thread)`, `isInterrupted(thread)`, and `hasDelayer(thread)` inspect registered contexts. Queries do not create contexts.
+- `close()` releases the registered contexts and attempts cancellation. It is idempotent. After closing, only `isClosed()` and another `close()` call are allowed; other service operations throw `IllegalStateException`.
+- Dead-thread contexts are removed during a later provisioning operation. Call `release(...)` for prompt, explicit cleanup when the worker is done.
 
-Use try-with-resources to close the service. `close()` releases tracked contexts and attempts to cancel active delays;
-after close, every operation other than `isClosed()` and another `close()` call throws `IllegalStateException`.
+For reusable service contexts, handle `CanceledDelayException` and call `service.reset()` from the same worker before it tries another delay. Reset only affects the calling thread's registered delayer. For a worker that is exiting, prefer `release()` or let service closure clean up, rather than resetting it.
 
-## Cancellation, reset, and cleanup
+## State and interruption details
 
-- `cancel()` / `service.cancel(thread)` and `cancelAll()` keep the delayer registered and transition it to a sticky
-  canceled state. If cancellation succeeds while a delay is active, that delay throws `CanceledDelayException`; the
-  operation wakes a parked thread without calling `Thread.interrupt()` or changing its interrupt flag.
-- `reset()` / `service.reset()` is for reuse after cancellation or interruption. Call it only on the owning thread. It
-  clears a canceled state without changing the interrupt flag; when resetting an interrupted state, it clears that
-  thread's interrupt flag. Do not reset if interruption means the worker should exit.
-- `release()` / `release(thread)` and `releaseAll()` remove service contexts and attempt cancellation. Explicitly
-  release a worker when its work is finished and the thread will not reuse the context. Dead-thread entries are also
-  cleaned up during later delayer provisioning, but can remain registered until then.
-- `CANCELED` and `INTERRUPTED` are sticky: a subsequent delay fails immediately until reset (for a service, reset the
-  calling thread's context). A non-positive duration or expired deadline does not bypass the state or thread checks.
-
-Both `CanceledDelayException` and `InterruptedDelayException` extend `InterruptedException`, so callers should handle
-them explicitly or account for them when catching `InterruptedException`. Do not use `Thread.interrupt()` as a
-cancellation mechanism; use the delayer/service cancellation APIs.
-
-## Agent implementation checklist
-
-1. Pick `Delayer` for one owning thread or `DelayerService` for centralized multi-thread lifecycle management.
-2. Pick the implementation based on CPU-vs-latency requirements; do not assume any implementation guarantees exact
-   wake-up timing.
-3. Use `System.nanoTime()` for deadlines and catch both delay termination exceptions.
-4. For reusable workers, reset on the owning thread only when continuing after a canceled/interrupted delay; preserve
-   interruption for shutdown when appropriate.
-5. Release service entries when worker contexts are no longer needed, and close the service when its owner shuts down.
-6. Preserve thread confinement, lock-free cross-thread cancellation/state inspection, and non-interrupting cancellation
-   semantics when changing implementation code.
+- Cancellation is distinct from interruption. A successful `cancel()` or service cancellation does not set the target thread's interrupt flag. A canceled state remains until reset (or the service context is released); later delays on that delayer throw `CanceledDelayException`.
+- An external `Thread.interrupt()` before or during a delay produces `InterruptedDelayException`. The bound thread's interrupt flag is preserved; resetting the interrupted delayer on that thread is the operation that clears it.
+- `delay(...)` and `reset()` on a standalone `Delayer` are confined to its bound thread. Calls from another thread throw `WrongThreadException`; re-entrant `delay(...)` calls throw `IllegalStateException`.
+- Service methods may be used for concurrent worker coordination. Do not rely on a delay to meet an exact deadline: scheduler wake-up jitter and preemption are outside the library's control.
