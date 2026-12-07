@@ -1,16 +1,16 @@
 # AGENTS.md
 
-Guidance for AI coding agents maintaining **JDelayer** (`io.github.nullumie.jdelayer`).
+Guidance for AI coding agents maintaining this Java library. Resolve the project name from `<name>` in `pom.xml`, the repository directory name from `<artifactId>` in `pom.xml`, and the root Java package from `src/main/java/`.
 
 > **Meta-rule:** Do not edit `AGENTS.md` unless explicitly instructed. If a task alters build commands, test rules, dependency versions, documentation layout, or architectural invariants documented here, list the required `AGENTS.md` updates in your final summary instead.
 
 
 ## Repository layout
 
-- `src/main/java/io/github/nullumie/jdelayer/` — Core library public APIs and implementations
-- `src/test/java/io/github/nullumie/jdelayer/test/` — Test suite entry point and `*Test.java` test classes
+- `src/main/java/<root-package-path>/` — Core library public APIs and implementations
+- `src/test/java/<root-package-path>/test/` — Test suite entry point and `*Test.java` test classes
 - `docs/llm/index.txt` — Package index linking via relative paths to `package/<full.package.name>.txt`
-- `docs/llm/package/<full.package.name>.txt` — Self-contained API reference for a single public package (e.g., `io.github.nullumie.jdelayer.txt`)
+- `docs/llm/package/<full.package.name>.txt` — Self-contained API reference for a single public package
 - `llms.txt` — Entry point for external AI agents adding this library as a dependency in another project
 - `licenses/` — License files and header template enforced by Spotless
 
@@ -50,10 +50,10 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 
 Tests use JUnit Jupiter and the JUnit Platform Suite:
 
-- **Package placement:** Place test classes in `src/test/java` under `io.github.nullumie.jdelayer.test`, mirroring the production subpackage hierarchy underneath it.
+- **Package placement:** Place test classes in `src/test/java` under `<root-package>.test`, mirroring the production subpackage hierarchy.
 - **Visibility:** Make test classes `public` when placed in subpackages so the root suite can import them; keep test methods package-private.
 - **Class hierarchy coverage:** Write a dedicated, runnable `*Test.java` class for every production class—including `abstract` base classes (using a minimal stub) and every concrete subclass. Never make test classes `abstract`.
-- **No duplicate inheritance tests:** Test shared base behavior once in the `abstract` class's `*Test.java`. Subclass `*Test.java` files must test only overridden methods, subclass-specific behavior, or new edge cases.
+- **No duplicate inheritance tests:** Test shared base behavior once in the `abstract` class's `*Test.java`; subclass tests must cover only overridden methods, subclass-specific behavior, or new edge cases.
 - **Suite registration:** Surefire executes only the suite configured in `pom.xml` (`<includes>`). Register every new `*Test.java` class in the suite's `@SelectClasses` list (unless using `@SelectPackages`), or it will not run.
 - **Organization & naming:** Group related cases with `@Nested` and `@DisplayName`, and name test methods `subject_condition_expectedOutcome`.
 - **Parameterized tests:** Use `@ParameterizedTest`, `Named<...>`, and `@MethodSource` for multi-overload matrices.
@@ -73,8 +73,8 @@ When prompted to write or update LLM docs for a specific package, file, or class
 
 Concise entry point for external AI agents adding this library as a dependency:
 
-- Include the root package name, dependency coordinates (`groupId`, `artifactId`, `version`), copy-pasteable Maven, Gradle (Kotlin DSL), and Gradle (Groovy DSL) dependency snippets, Java/runtime requirements, license, runtime dependencies, and high-level guidance on choosing between APIs.
-- Follow the `llms.txt` structure: an H1 title, a short blockquote summary, concise H2/H3 sections, and a final `## Documentation` H2 section containing a bulleted Markdown link list (`- [Title](path): description`) pointing to `docs/llm/index.txt` and `README.md`.
+- Include the root package name, Maven/Gradle (Kotlin & Groovy) dependency snippets (`groupId`, `artifactId`, `version`), Java requirement (`<maven.compiler.release>`), runtime dependencies, and license (full name and SPDX identifier) matching `pom.xml`, plus high-level guidance on choosing between APIs.
+- Follow the `llms.txt` structure: an H1 title matching `<name>` in `pom.xml`, a short blockquote summary, concise H2/H3 sections, and a final `## Documentation` H2 section containing a bulleted Markdown link list (`- [Title](path): description`) pointing to `docs/llm/index.txt` and `README.md`.
 - Omit detailed Java code examples.
 
 
@@ -83,17 +83,26 @@ Concise entry point for external AI agents adding this library as a dependency:
 Strictly focused on **actual code usage** for external AI agents writing Java code against this library (omit Maven/Gradle dependency snippets and contributor internals):
 
 - **`docs/llm/index.txt` (package index):**
-- 
-  - Start with an H1 title (`# JDelayer API Package Index`).
-  - State upfront that this file is a package index. Instruct external agents to read only the linked `package/<full.package.name>.txt` file(s) containing the types they need, rather than inspecting source or bytecode (unless deep debugging or writing custom subclasses).
-  - Include a brief overview of how packages relate and a bulleted Markdown link list pointing to every file under `docs/llm/package/`.
-  - Format each list item with a relative path (never a leading slash or `docs/llm/` prefix), a one-sentence package purpose, and all public top-level and nested Java types so agents load only what they need:
+  - Start with `# <ProjectName> API Package Index` (using `<name>` from `pom.xml`) and state upfront that agents should read only the linked `package/<full.package.name>.txt` file(s) containing the types they need, rather than inspecting source or bytecode (unless deep debugging or writing custom subclasses).
+  - Briefly explain how packages relate and list every file under `docs/llm/package/` using a relative path (no leading slash or `docs/llm/` prefix), a one-sentence summary, and all public top-level and nested Java types:
     `- [full.package.name](package/<full.package.name>.txt): One-sentence package purpose. Public types: TypeName, Outer.Inner.`
 - **`docs/llm/package/<full.package.name>.txt` (self-contained package reference):**
-  - Start with an H1 title matching the package name (`# <full.package.name>`).
-  - State upfront that it is self-contained for that package's public API so external agents only need to inspect library source or bytecode for deep debugging or custom subclasses.
+  - Start with `# <full.package.name>` and state upfront that it is self-contained for that package's public API (external agents only need source or bytecode for deep debugging or custom subclasses).
   - Explicitly name all public top-level and nested Java types in that package.
   - Document method signatures, state transitions, threading semantics, edge cases, and working Java code examples verified against source and tests.
+
+
+## `README.md`
+
+Maintain `README.md` as a concise, user-facing entry point (omit contributor internals and build flags). Use Title Case for all `##` and `###` headings, and include these sections in order:
+
+1. **Title & Overview:** H1 title matching `<name>` in `pom.xml`, one-sentence summary, and key capability bullets.
+2. **Installation:** Java version (`<maven.compiler.release>`), runtime dependencies, and Maven/Gradle (Kotlin & Groovy) snippets matching `pom.xml`.
+3. **Quick Start:** Minimal, compilable Java usage example verified against actual method signatures and exception types (do not add unnecessary `throws` clauses).
+4. **AI & LLM Documentation:**
+   - Include a `### Workspace Setup` subsection instructing users to **clone** this repository alongside their project (`workspace/` ASCII tree with `your-project/` and `<artifactId>/` as sibling folders, using `<artifactId>` from `pom.xml`) and reference `../<artifactId>/llms.txt` or `../<artifactId>/docs/llm/index.txt` in their agent config (`AGENTS.md`, `CLAUDE.md`, or `.cursorrules`).
+   - Include a `### Entry Points` subsection with relative links to [`llms.txt`](./llms.txt) and [API Package Index](./docs/llm/index.txt) (referencing [`docs/llm/package/`](./docs/llm/package/)).
+5. **License:** State the full license name and SPDX identifier from `pom.xml` (`<licenses>`), linking to `[LICENSE.md](LICENSE.md)` and the actual license text file(s) inside `licenses/` (excluding Spotless header templates).
 
 
 ## Commit message guidelines
@@ -114,4 +123,4 @@ Before completing a task, verify and update the following as needed:
 - **Code & build:** Run `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false` and confirm zero warnings, errors, or leftover `.flattened-pom.xml` files (run `./mvnw clean` if `.flattened-pom.xml` was generated).
 - **Javadocs:** Update `@param`, `@return`, `@throws`, `@see`, and thread-safety/state-transition notes for any modified public or protected APIs.
 - **LLM documentation:** Update `llms.txt`, `docs/llm/index.txt`, and `docs/llm/package/<full.package.name>.txt` per the **LLM documentation** section whenever public APIs, dependencies, or packages change.
-- **`README.md`:** Update if user-facing APIs, installation metadata, behaviors, examples, or links changed. Match existing file styles.
+- **`README.md`:** Update if user-facing APIs, installation metadata, behaviors, examples, or links changed.
