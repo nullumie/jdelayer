@@ -97,12 +97,12 @@ Strictly focused on **actual code usage** for external AI agents writing Java co
 Maintain `README.md` as a concise, user-facing entry point (omit contributor internals and build flags). Use Title Case for all `##` and `###` headings, and include these sections in order:
 
 1. **Title & Overview:** H1 title matching `<name>` in `pom.xml`, one-sentence summary, and key capability bullets.
-2. **Installation:** Java version (`<maven.compiler.release>`), runtime dependencies, and Maven/Gradle (Kotlin & Groovy) snippets matching `pom.xml`.
-3. **Quick Start:** Minimal, compilable Java usage example verified against actual method signatures and exception types (do not add unnecessary `throws` clauses).
+2. **Installation:** Java version (`<maven.compiler.release>`) and Maven/Gradle (Kotlin & Groovy) snippets matching `pom.xml`.
+3. **Quick Start:** Compilable Java usage example verified against actual method signatures and exception types.
 4. **AI & LLM Documentation:**
    - Include a `### Workspace Setup` subsection instructing users to **clone** this repository alongside their project (`workspace/` ASCII tree with `your-project/` and `<artifactId>/` as sibling folders, using `<artifactId>` from `pom.xml`) and reference `../<artifactId>/llms.txt` or `../<artifactId>/docs/llm/index.txt` in their agent config (`AGENTS.md`, `CLAUDE.md`, or `.cursorrules`).
    - Include a `### Entry Points` subsection with relative links to [`llms.txt`](./llms.txt) and [API Package Index](./docs/llm/index.txt) (referencing [`docs/llm/package/`](./docs/llm/package/)).
-5. **License:** State the full license name and SPDX identifier from `pom.xml` (`<licenses>`), linking to `[LICENSE.md](LICENSE.md)` and the actual license text file(s) inside `licenses/` (excluding Spotless header templates).
+5. **License:** State the full license name and SPDX identifier from `pom.xml` (`<licenses>`), linking to `[LICENSE.md](LICENSE.md)` and the actual license text file(s) inside `licenses/` (excluding Spotless header templates and 'SPDX:').
 
 
 ## Commit message guidelines
