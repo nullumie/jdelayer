@@ -85,7 +85,7 @@ In your project's `AGENTS.md`, `CLAUDE.md`, or `.cursorrules`, point agents to `
 ### Entry Points
 
 - [LLM integration guide](./llms.txt): Dependency details and guidance for choosing an API.
-- [API Package Index](./docs/llm/index.txt): Package overview linking to the self-contained API references in [`docs/llm/package/`](./docs/llm/package/).
+- [LLM API Package Index](./docs/llm/index.txt): Package overview linking to the self-contained API references in [`docs/llm/package/`](./docs/llm/package/).
 
 ## License
 
