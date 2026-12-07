@@ -74,7 +74,12 @@ The hook performs one wait step toward a monotonic deadline; it may return early
 - `SpinWaitDelayer(Thread thread)` busy-waits using `Thread.onSpinWait()`; its delay can consume a full CPU core for its duration.
 - `AdaptiveDelayer(Thread thread, long minSpinWindow, long maxSpinWindow, double spinThresholdFactor, double spinWindowDecreaseSmoothing, double spinWindowIncreaseSmoothing)` parks for the bulk of a wait and spins near the deadline. The spin window is calibrated from observed park overshoot and bounded by its configured minimum and maximum. The minimum must be non-negative, the maximum must be at least the minimum, and each factor must be in `[0.0, 1.0]`; invalid values, including `NaN`, cause `IllegalArgumentException`.
 
-`AdaptiveDelayer` exposes `getMinSpinWindow()`, `getMaxSpinWindow()`, `getSpinThresholdFactor()`, `getSpinWindowDecreaseSmoothing()`, `getSpinWindowIncreaseSmoothing()`, and `getSpinWindow()`. The getters return the configured values or current calibrated spin window in nanoseconds.
+`AdaptiveDelayer` exposes these getters:
+
+- `long getMinSpinWindow()` and `long getMaxSpinWindow()` return the configured minimum and maximum spin windows in nanoseconds.
+- `double getSpinThresholdFactor()`, `double getSpinWindowDecreaseSmoothing()`, and `double getSpinWindowIncreaseSmoothing()` return the configured factors.
+- `long getSpinWindow()` returns the current calibrated spin window in nanoseconds.
+- `String toString()` returns a representation containing all five configured values and the current spin window.
 
 ### `AbstractDelayerService`
 
@@ -92,7 +97,12 @@ Return a non-null delayer bound to the supplied thread; returning null causes `N
 - `SpinWaitDelayerService()` provisions a `SpinWaitDelayer` per calling thread.
 - `AdaptiveDelayerService(long minSpinWindow, long maxSpinWindow, double spinThresholdFactor, double spinWindowDecreaseSmoothing, double spinWindowIncreaseSmoothing)` provisions adaptive delayers using the shared configuration. Parameter validation matches `AdaptiveDelayer` and invalid values, including `NaN`, cause `IllegalArgumentException`.
 
-`AdaptiveDelayerService` exposes getters for the five configured values: `getMinSpinWindow()`, `getMaxSpinWindow()`, `getSpinThresholdFactor()`, `getSpinWindowDecreaseSmoothing()`, and `getSpinWindowIncreaseSmoothing()`. Its `getSpinWindow(Thread thread)` returns that registered adaptive delayer's current window in nanoseconds, or `0` if no adaptive delayer is registered for the thread. It throws `NullPointerException` for a null thread and `IllegalStateException` after service closure.
+`AdaptiveDelayerService` exposes these getters for its shared configuration:
+
+- `long getMinSpinWindow()` and `long getMaxSpinWindow()` return the configured minimum and maximum spin windows in nanoseconds.
+- `double getSpinThresholdFactor()`, `double getSpinWindowDecreaseSmoothing()`, and `double getSpinWindowIncreaseSmoothing()` return the configured factors.
+- `long getSpinWindow(Thread thread)` returns that registered adaptive delayer's current window in nanoseconds, or `0` if no adaptive delayer is registered for the thread. It throws `NullPointerException` for a null thread and `IllegalStateException` after service closure.
+- `String toString()` returns a representation containing the five configured values.
 
 ## Exceptions
 
