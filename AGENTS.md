@@ -110,7 +110,7 @@ Maintain `README.md` as a concise, user-facing entry point (omit contributor int
 Use Conventional Commits (`<type>: <imperative summary>`) with a subject line under 72 characters:
 
 - **Types:** `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `chore`, `style`
-- **Scopes (optional):** Use `llm` for `docs/llm/**` or `llms.txt`, `agents` for `AGENTS.md`, `ci` for `.github/**`, or a class/package name for targeted code changes.
+- **Scopes (optional):** Use `readme` for `README.md`, `llm` for `docs/llm/**` or `llms.txt`, `agents` for `AGENTS.md`, `ci` for `.github/**`, or a class/package name for targeted code changes.
 - **Body:** Omit for small, single-file changes. For multi-file or complex changes, add a blank line after the subject followed by concise bullet points (`- ...`) summarizing *what* changed and *why*.
 - **Skip CI (`[skip ci]`):** Append `[skip ci]` to the end of the commit subject line **only** when every changed file matches `*.md`, `docs/llm/**`, `llms.txt`, `.gitignore`, or editor/IDE config files.
 - **Never skip CI** if any file under `src/`, `pom.xml`, `licenses/`, `.mvn/`, or `.github/` is added, modified, or deleted—even for Javadoc-only or comment-only edits in `.java` files, since Spotless and `javadoc:javadoc` validate those files.
