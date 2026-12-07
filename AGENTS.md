@@ -2,19 +2,20 @@
 
 Guidance for AI coding agents maintaining **JDelayer** (`io.github.nullumie.jdelayer`).
 
-> **Meta-rule:** Do not edit `AGENTS.md` unless the prompt explicitly asks you to. If a task changes build commands, test rules, dependency versions, documentation layout, or architectural invariants documented here, list the required `AGENTS.md` updates in your final summary instead.
+> **Meta-rule:** Do not edit `AGENTS.md` unless explicitly instructed. If a task alters build commands, test rules, dependency versions, documentation layout, or architectural invariants documented here, list the required `AGENTS.md` updates in your final summary instead.
 
 ## Repository layout
 
 - `src/main/java/io/github/nullumie/jdelayer/` — Core library public APIs and implementations
 - `src/test/java/io/github/nullumie/jdelayer/test/` — Test suite entry point and `*Test.java` test classes
-- `docs/llm/usage.txt` — Detailed code usage and API reference guide for external AI agents
+- `docs/llm/index.txt` — Package index linking via relative paths to `package/<full.package.name>.txt`
+- `docs/llm/package/<full.package.name>.txt` — Self-contained API reference for a single public package (e.g., `io.github.nullumie.jdelayer.txt`)
 - `llms.txt` — Entry point for external AI agents adding this library as a dependency in another project
 - `licenses/` — License files and header template enforced by Spotless
 
 ## Build, format, and test
 
-Use the Maven Wrapper (`./mvnw` on Unix/macOS; substitute `.\mvnw.cmd` on Windows PowerShell). The default `feature` profile sets `maven.test.skip=true` and `spotless.skip=true` while keeping `skipPublishing=true` and `gpg.skip=true`; override those properties via `-D` flags instead of activating `integration` or `production`.
+Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShell). The default `feature` profile sets `maven.test.skip=true` and `spotless.skip=true` while keeping `skipPublishing=true` and `gpg.skip=true`; override these via `-D` flags rather than activating `integration` or `production`.
 
 - **Compile main & tests:** `./mvnw test-compile -Dmaven.test.skip=false`
 - **Run full test suite:** `./mvnw test -Dmaven.test.skip=false`
@@ -22,19 +23,17 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; substitute `.\mvnw.cmd` on Window
 - **Format & apply headers:** `./mvnw spotless:apply -Dspotless.skip=false`
 - **Check formatting:** `./mvnw spotless:check -Dspotless.skip=false`
 - **Validate Javadocs:** `./mvnw javadoc:javadoc`
-- **Pre-completion verification:** `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false`
+- **Pre-completion check:** `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false`
 
 ## Project conventions
 
-- **Java & dependencies:** Match the `<maven.compiler.release>` target in `pom.xml`. Keep dependencies strictly limited to those declared in `pom.xml` without introducing unapproved runtime dependencies.
-- **Formatting & license:** Spotless enforces Google Java Format (AOSP style), import ordering, unused-import removal, and the license header configured in `pom.xml` (before `package`). Always run `spotless:apply` before finishing Java edits.
+- **Java & dependencies:** Match `<maven.compiler.release>` in `pom.xml`. Keep dependencies strictly limited to those declared in `pom.xml`; never introduce unapproved runtime dependencies.
+- **Formatting & license:** Spotless enforces Google Java Format (AOSP style), import ordering, unused-import removal, and the license header configured in `pom.xml` (placed before `package`). Always run `spotless:apply` after Java edits.
 - **Nullability:** Follow JSpecify conventions (`@NullMarked` / `@Nullable`). Validate public non-null parameters with `Objects.requireNonNull(...)`.
 - **API design:** Make concrete implementation classes `final`. Maintain complete Javadocs on all public and protected APIs (Javadoc JAR generation runs automatically during `package`).
-- **Generated files:** `flatten-maven-plugin` creates `.flattened-pom.xml` during `process-resources` (triggered by phases such as `test`, `package`, or `verify`) and deletes it during `clean`; run `./mvnw clean` if it needs removal.
+- **Generated files:** `flatten-maven-plugin` creates `.flattened-pom.xml` during `process-resources` (triggered by phases like `test`, `package`, or `verify`) and deletes it during `clean`; run `./mvnw clean` if it remains after a build.
 
-## Concurrency and lifecycle invariants
-
-Preserve these invariants whenever modifying delayer implementations:
+## Architectural invariants
 
 1. **Thread confinement (`AbstractDelayer`):** `delay(...)` and `reset()` must execute on the bound thread and throw `WrongThreadException` otherwise. `cancel()`, `isDelaying()`, `isCanceled()`, and `isInterrupted()` must remain lock-free and safe to call from any thread.
 2. **Non-interrupting cancellation:** `cancel()` must wake a parked thread via `LockSupport.unpark(thread)`—never `Thread.interrupt()`—and must not alter the thread's interrupt status.
@@ -43,15 +42,42 @@ Preserve these invariants whenever modifying delayer implementations:
 5. **Service registry (`AbstractDelayerService`):** Provision `Delayer` instances lazily inside `delay(...)` and expunge dead threads (`!thread.isAlive()`) during provisioning. Never call registry-mutating methods inside `onProvideDelayer(Thread)`, which runs inside `ConcurrentHashMap.computeIfAbsent`. After `close()`, all operations except `isClosed()` and `close()` must throw `IllegalStateException`.
 
 ## Test conventions
-
 Tests use JUnit Jupiter and the JUnit Platform Suite:
+- **Package placement:** Place test classes in `src/test/java` under `io.github.nullumie.jdelayer.test`, mirroring the production subpackage hierarchy underneath it.
+- **Visibility:** Make test classes `public` when placed in subpackages so the root suite can import them; keep test methods package-private.
+- **Class hierarchy coverage:** Write a dedicated, runnable `*Test.java` class for every production class—including `abstract` base classes (using a minimal stub) and every concrete subclass. Never make test classes `abstract`.
+- **No duplicate inheritance tests:** Test shared base behavior once in the `abstract` class's `*Test.java`. Subclass `*Test.java` files must test only overridden methods, subclass-specific behavior, or new edge cases.
+- **Suite registration:** Surefire executes only the suite configured in `pom.xml` (`<includes>`). Register every new `*Test.java` class in the suite's `@SelectClasses` list (unless using `@SelectPackages`), or it will not run.
+- **Organization & naming:** Group related cases with `@Nested` and `@DisplayName`, and name test methods `subject_condition_expectedOutcome`.
+- **Parameterized tests:** Use `@ParameterizedTest`, `Named<...>`, and `@MethodSource` for multi-overload matrices.
+- **Concurrency:** Coordinate multithreaded tests with `CountDownLatch` and `thread.join(timeout)`—never `Thread.sleep`. Always clear or restore thread interrupt flags in `finally` blocks.
 
-- Place package-private test classes in `io.github.nullumie.jdelayer.test`.
-- **Suite registration:** Surefire executes only the suite class configured in `pom.xml` (`<includes>`). Register every new `*Test.java` class in its `@SelectClasses` list, or it will not execute.
-- Group related cases with `@Nested` and `@DisplayName`.
-- Name test methods `subject_condition_expectedOutcome` (e.g., `method_whenInvalidInput_throwsException`).
-- Use `@ParameterizedTest`, `Named<...>`, and `@MethodSource` for multi-overload matrices.
-- Coordinate multithreaded tests with `CountDownLatch` and `thread.join(timeout)`—never arbitrary `Thread.sleep` calls. Always clear thread interrupt flags in `finally` blocks.
+## LLM documentation
+Maintain LLM-facing documentation for **external AI agents** integrating this library into another project. Never include contributor instructions, repository build/test commands, or unverified behavior.
+
+When prompted to write or update LLM docs for a specific package, file, or class:
+1. Generate or update `docs/llm/package/<full.package.name>.txt` so that it documents the **entire public API of that package**, not just the mentioned class or file.
+2. Update `docs/llm/index.txt` so its package links, summaries, and public type lists match `docs/llm/package/`, and update `llms.txt` if high-level API guidance changed.
+
+### `llms.txt`
+Concise entry point for external AI agents adding this library as a dependency:
+- Include the root package name, dependency coordinates (`groupId`, `artifactId`, `version`), copy-pasteable Maven, Gradle (Kotlin DSL), and Gradle (Groovy DSL) dependency snippets, Java/runtime requirements, license, runtime dependencies, and high-level guidance on choosing between APIs.
+- Follow the `llms.txt` structure: an H1 title, a short blockquote summary, concise H2/H3 sections, and a final `## Documentation` H2 section containing a bulleted Markdown link list (`- [Title](path): description`) pointing to `docs/llm/index.txt` and `README.md`.
+- Omit detailed Java code examples.
+
+### `docs/llm/` layout & content
+Strictly focused on **actual code usage** for external AI agents writing Java code against this library (omit Maven/Gradle dependency snippets and contributor internals):
+- **`docs/llm/index.txt` (package index):**
+  - Start with an H1 title (`# JDelayer API Package Index`).
+  - State upfront that this file is a package index. Instruct external agents to read only the linked `package/<full.package.name>.txt` file(s) containing the types they need, rather than inspecting source or bytecode (unless deep debugging or writing custom subclasses).
+  - Include a brief overview of how packages relate and a bulleted Markdown link list pointing to every file under `docs/llm/package/`.
+  - Format each list item with a relative path (never a leading slash or `docs/llm/` prefix), a one-sentence package purpose, and all public top-level and nested Java types so agents load only what they need:
+    `- [full.package.name](package/<full.package.name>.txt): One-sentence package purpose. Public types: TypeName, Outer.Inner.`
+- **`docs/llm/package/<full.package.name>.txt` (self-contained package reference):**
+  - Start with an H1 title matching the package name (`# <full.package.name>`).
+  - State upfront that it is self-contained for that package's public API so external agents only need to inspect library source or bytecode for deep debugging or custom subclasses.
+  - Explicitly name all public top-level and nested Java types in that package.
+  - Document method signatures, state transitions, threading semantics, edge cases, and working Java code examples verified against source and tests.
 
 ## Definition of done
 
@@ -59,6 +85,5 @@ Before completing a task, verify and update the following as needed:
 
 - **Code & build:** Run `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false` and confirm zero warnings, errors, or leftover `.flattened-pom.xml` files (run `./mvnw clean` if `.flattened-pom.xml` was generated).
 - **Javadocs:** Update `@param`, `@return`, `@throws`, `@see`, and thread-safety/state-transition notes for any modified public or protected APIs.
-- **`llms.txt`:** Concise entry point for **external AI agents adding this library as a dependency in another project**. Include the root package name, dependency coordinates (`groupId`, `artifactId`, `version`), copy-pasteable Maven, Gradle (Kotlin DSL), and Gradle (Groovy DSL) dependency snippets, Java/runtime requirements, license, runtime dependencies, and high-level guidance on choosing between APIs. Structure it per the `llms.txt` convention: an H1 title, a short blockquote summary, concise H2/H3 sections, and a final `## Documentation` H2 section containing a bulleted Markdown link list (`- [Title](path): description`) pointing to `docs/llm/usage.txt` (noting it is a self-contained API reference) and `README.md`. Never include repository contributor instructions or detailed Java code examples.
-- **`docs/llm/usage.txt`:** Strictly focused on **actual code usage** for external AI agents writing Java code against this library (omit Maven/Gradle dependency snippets, repository build/test instructions, and contributor internals). State upfront that the guide is self-contained for the entire public API so external agents only need to inspect library source or bytecode for deep debugging or custom subclasses. Explicitly name all public interfaces, concrete implementations, and public exceptions/error types, and document method signatures, state transitions, threading semantics, edge cases, and working Java code examples. Verify every claim against source and tests; never document unimplemented behavior.
+- **LLM documentation:** Update `llms.txt`, `docs/llm/index.txt`, and `docs/llm/package/<full.package.name>.txt` per the **LLM documentation** section whenever public APIs, dependencies, or packages change.
 - **`README.md`:** Update if user-facing APIs, installation metadata, behaviors, examples, or links changed. Match existing file styles.
