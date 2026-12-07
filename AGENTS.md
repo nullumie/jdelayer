@@ -4,6 +4,7 @@ Guidance for AI coding agents maintaining **JDelayer** (`io.github.nullumie.jdel
 
 > **Meta-rule:** Do not edit `AGENTS.md` unless explicitly instructed. If a task alters build commands, test rules, dependency versions, documentation layout, or architectural invariants documented here, list the required `AGENTS.md` updates in your final summary instead.
 
+
 ## Repository layout
 
 - `src/main/java/io/github/nullumie/jdelayer/` — Core library public APIs and implementations
@@ -12,6 +13,7 @@ Guidance for AI coding agents maintaining **JDelayer** (`io.github.nullumie.jdel
 - `docs/llm/package/<full.package.name>.txt` — Self-contained API reference for a single public package (e.g., `io.github.nullumie.jdelayer.txt`)
 - `llms.txt` — Entry point for external AI agents adding this library as a dependency in another project
 - `licenses/` — License files and header template enforced by Spotless
+
 
 ## Build, format, and test
 
@@ -25,6 +27,7 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 - **Validate Javadocs:** `./mvnw javadoc:javadoc`
 - **Pre-completion check:** `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false`
 
+
 ## Project conventions
 
 - **Java & dependencies:** Match `<maven.compiler.release>` in `pom.xml`. Keep dependencies strictly limited to those declared in `pom.xml`; never introduce unapproved runtime dependencies.
@@ -32,6 +35,7 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 - **Nullability:** Follow JSpecify conventions (`@NullMarked` / `@Nullable`). Validate public non-null parameters with `Objects.requireNonNull(...)`.
 - **API design:** Make concrete implementation classes `final`. Maintain complete Javadocs on all public and protected APIs (Javadoc JAR generation runs automatically during `package`).
 - **Generated files:** `flatten-maven-plugin` creates `.flattened-pom.xml` during `process-resources` (triggered by phases like `test`, `package`, or `verify`) and deletes it during `clean`; run `./mvnw clean` if it remains after a build.
+
 
 ## Architectural invariants
 
@@ -41,7 +45,9 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 4. **Reentrancy & zero/negative durations:** Re-entrant `delay(...)` calls while in `State.DELAYING` must throw `IllegalStateException`. Even when `duration <= 0` or `deadline <= System.nanoTime()`, validate thread confinement and sticky `CANCELED`/`INTERRUPTED` states before returning.
 5. **Service registry (`AbstractDelayerService`):** Provision `Delayer` instances lazily inside `delay(...)` and expunge dead threads (`!thread.isAlive()`) during provisioning. Never call registry-mutating methods inside `onProvideDelayer(Thread)`, which runs inside `ConcurrentHashMap.computeIfAbsent`. After `close()`, all operations except `isClosed()` and `close()` must throw `IllegalStateException`.
 
+
 ## Test conventions
+
 Tests use JUnit Jupiter and the JUnit Platform Suite:
 - **Package placement:** Place test classes in `src/test/java` under `io.github.nullumie.jdelayer.test`, mirroring the production subpackage hierarchy underneath it.
 - **Visibility:** Make test classes `public` when placed in subpackages so the root suite can import them; keep test methods package-private.
@@ -52,7 +58,9 @@ Tests use JUnit Jupiter and the JUnit Platform Suite:
 - **Parameterized tests:** Use `@ParameterizedTest`, `Named<...>`, and `@MethodSource` for multi-overload matrices.
 - **Concurrency:** Coordinate multithreaded tests with `CountDownLatch` and `thread.join(timeout)`—never `Thread.sleep`. Always clear or restore thread interrupt flags in `finally` blocks.
 
+
 ## LLM documentation
+
 Maintain LLM-facing documentation for **external AI agents** integrating this library into another project. Never include contributor instructions, repository build/test commands, or unverified behavior.
 
 When prompted to write or update LLM docs for a specific package, file, or class:
@@ -65,7 +73,9 @@ Concise entry point for external AI agents adding this library as a dependency:
 - Follow the `llms.txt` structure: an H1 title, a short blockquote summary, concise H2/H3 sections, and a final `## Documentation` H2 section containing a bulleted Markdown link list (`- [Title](path): description`) pointing to `docs/llm/index.txt` and `README.md`.
 - Omit detailed Java code examples.
 
+
 ### `docs/llm/` layout & content
+
 Strictly focused on **actual code usage** for external AI agents writing Java code against this library (omit Maven/Gradle dependency snippets and contributor internals):
 - **`docs/llm/index.txt` (package index):**
   - Start with an H1 title (`# JDelayer API Package Index`).
@@ -79,10 +89,21 @@ Strictly focused on **actual code usage** for external AI agents writing Java co
   - Explicitly name all public top-level and nested Java types in that package.
   - Document method signatures, state transitions, threading semantics, edge cases, and working Java code examples verified against source and tests.
 
+
+## Commit message guidelines
+
+Use Conventional Commits (`<type>: <imperative summary>`) with a subject line under 72 characters:
+
+- **Types:** `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `chore`, `style`
+- **Scopes (optional):** Use `llm` for `docs/llm/**` or `llms.txt`, `agents` for `AGENTS.md`, `ci` for `.github/**`, or a class/package name for targeted code changes.
+- **Body:** Omit for small, single-file changes. For multi-file or complex changes, add a blank line after the subject followed by concise bullet points (`- ...`) summarizing *what* changed and *why*.
+- **Skip CI (`[skip ci]`):** Append `[skip ci]` to the end of the commit subject line **only** when every changed file matches `*.md`, `docs/llm/**`, `llms.txt`, `.gitignore`, or editor/IDE config files.
+- **Never skip CI** if any file under `src/`, `pom.xml`, `licenses/`, `.mvn/`, or `.github/` is added, modified, or deleted—even for Javadoc-only or comment-only edits in `.java` files, since Spotless and `javadoc:javadoc` validate those files.
+
+
 ## Definition of done
 
 Before completing a task, verify and update the following as needed:
-
 - **Code & build:** Run `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false` and confirm zero warnings, errors, or leftover `.flattened-pom.xml` files (run `./mvnw clean` if `.flattened-pom.xml` was generated).
 - **Javadocs:** Update `@param`, `@return`, `@throws`, `@see`, and thread-safety/state-transition notes for any modified public or protected APIs.
 - **LLM documentation:** Update `llms.txt`, `docs/llm/index.txt`, and `docs/llm/package/<full.package.name>.txt` per the **LLM documentation** section whenever public APIs, dependencies, or packages change.
