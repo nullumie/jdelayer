@@ -212,9 +212,19 @@ public abstract class AbstractDelayer implements Delayer {
         }
     }
 
-    private void exitDelayState() {
-        State target = thread.isInterrupted() ? State.INTERRUPTED : State.IDLE;
-        state.compareAndSet(State.DELAYING, target);
+    private void exitDelayState() throws InterruptedDelayException, CanceledDelayException {
+        while (true) {
+            State current = state.get();
+            if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
+            if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
+            if (thread.isInterrupted()) {
+                if (state.compareAndSet(State.DELAYING, State.INTERRUPTED)) {
+                    throw new InterruptedDelayException(INTERRUPT_MSG);
+                }
+                continue;
+            }
+            if (state.compareAndSet(State.DELAYING, State.IDLE)) return;
+        }
     }
 
     private void checkState() throws InterruptedDelayException, CanceledDelayException {

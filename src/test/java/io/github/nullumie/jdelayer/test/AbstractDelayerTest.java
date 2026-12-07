@@ -26,6 +26,7 @@ import io.github.nullumie.jdelayer.InterruptedDelayException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -70,6 +71,29 @@ class AbstractDelayerTest {
             } else {
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
             }
+        }
+    }
+
+    private static class FinalizationGateThread extends Thread {
+        private final CountDownLatch finalizationCheckStarted = new CountDownLatch(1);
+        private final CountDownLatch continueFinalization = new CountDownLatch(1);
+        private final AtomicInteger isInterruptedCalls = new AtomicInteger();
+
+        FinalizationGateThread(Runnable task) {
+            super(task);
+        }
+
+        @Override
+        public boolean isInterrupted() {
+            if (isInterruptedCalls.incrementAndGet() == 2) {
+                finalizationCheckStarted.countDown();
+                try {
+                    continueFinalization.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return super.isInterrupted();
         }
     }
 
@@ -273,6 +297,87 @@ class AbstractDelayerTest {
     @Nested
     @DisplayName("Interruption, Cancellation & Reset")
     class LifecycleTests {
+
+        @Test
+        @DisplayName(
+                "Should throw CanceledDelayException when cancellation wins during finalization")
+        void externalCancel_duringFinalization_throwsCanceledDelayException() throws Exception {
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            AtomicReference<TestDelayer> workerDelayer = new AtomicReference<>();
+            FinalizationGateThread worker =
+                    new FinalizationGateThread(
+                            () -> {
+                                TestDelayer d = new TestDelayer(Thread.currentThread());
+                                workerDelayer.set(d);
+                                try {
+                                    d.delay(0, TimeUnit.NANOSECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+
+            worker.start();
+            try {
+                assertTrue(worker.finalizationCheckStarted.await(2, TimeUnit.SECONDS));
+
+                assertTrue(workerDelayer.get().cancel());
+                worker.continueFinalization.countDown();
+                worker.join(2000);
+
+                assertFalse(worker.isAlive());
+                assertInstanceOf(CanceledDelayException.class, thrown.get());
+                assertTrue(workerDelayer.get().isCanceled());
+                assertFalse(workerDelayer.get().isDelaying());
+            } finally {
+                worker.continueFinalization.countDown();
+                if (worker.isAlive()) {
+                    worker.interrupt();
+                    worker.join(2000);
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("Should throw InterruptedDelayException when interrupted during finalization")
+        void externalInterrupt_duringFinalization_throwsInterruptedDelayException()
+                throws Exception {
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            AtomicReference<TestDelayer> workerDelayer = new AtomicReference<>();
+            AtomicBoolean workerInterrupted = new AtomicBoolean(false);
+            FinalizationGateThread worker =
+                    new FinalizationGateThread(
+                            () -> {
+                                TestDelayer d = new TestDelayer(Thread.currentThread());
+                                workerDelayer.set(d);
+                                try {
+                                    d.delay(0, TimeUnit.NANOSECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                } finally {
+                                    workerInterrupted.set(Thread.currentThread().isInterrupted());
+                                    Thread.interrupted();
+                                }
+                            });
+
+            worker.start();
+            try {
+                assertTrue(worker.finalizationCheckStarted.await(2, TimeUnit.SECONDS));
+
+                worker.interrupt();
+                worker.join(2000);
+
+                assertFalse(worker.isAlive());
+                assertInstanceOf(InterruptedDelayException.class, thrown.get());
+                assertTrue(workerInterrupted.get());
+                assertTrue(workerDelayer.get().isInterrupted());
+            } finally {
+                worker.continueFinalization.countDown();
+                if (worker.isAlive()) {
+                    worker.interrupt();
+                    worker.join(2000);
+                }
+            }
+        }
 
         @Test
         @DisplayName("Should throw InterruptedDelayException if thread is interrupted beforehand")
