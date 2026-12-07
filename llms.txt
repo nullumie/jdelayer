@@ -1,26 +1,44 @@
 # JDelayer
 
-> High-precision, cancelable thread delays for Java applications, with thread-bound delayers and per-thread services.
+> High-precision, cancelable thread delays for Java, with thread-bound delayers and per-thread services.
 
-## Package and setup
+## Library
 
-- **Package:** `io.github.nullumie.jdelayer`; Maven coordinate `io.github.nullumie:jdelayer:2.0.0`.
-- **Runtime:** Java 21 or newer; LGPL-3.0-only; no runtime dependencies (JSpecify is `provided` scope).
+- **Package:** `io.github.nullumie.jdelayer`.
+- **Coordinates:** `io.github.nullumie:jdelayer:2.0.0` (`groupId`: `io.github.nullumie`, `artifactId`: `jdelayer`, `version`: `2.0.0`).
+- **Requirements:** Java 21 or newer; `LGPL-3.0-only`.
+- **Runtime dependencies:** None. JSpecify is a `provided` dependency for nullness annotations only.
+
+### Dependency
+
+Maven:
+
+```xml
+<dependency>
+    <groupId>io.github.nullumie</groupId>
+    <artifactId>jdelayer</artifactId>
+    <version>2.0.0</version>
+</dependency>
+```
+
+Gradle (Kotlin DSL):
+
+```kotlin
+implementation("io.github.nullumie:jdelayer:2.0.0")
+```
+
+Gradle (Groovy DSL):
+
+```groovy
+implementation 'io.github.nullumie:jdelayer:2.0.0'
+```
 
 ## Choose the API
 
-- `Delayer` provides a thread-confined delay boundary; `DelayerService` manages a delayer for each calling thread and provisions it on the first delay.
-- Choose `StandardParkDelayer` / `StandardParkDelayerService` for low CPU use, `SpinWaitDelayer` / `SpinWaitDelayerService` for short waits where busy-waiting is acceptable, or `AdaptiveDelayer` / `AdaptiveDelayerService` for adaptive park-and-spin behavior.
-- Public extension bases are `AbstractDelayer` and `AbstractDelayerService`. The concrete implementations are the three pairs above.
-
-## Timing and lifecycle
-
-- Use only `System.nanoTime()`-based timestamps for `delay(startNanoTime, duration, unit)` and `delay(deadline)`; never pass wall-clock timestamps. Scheduling can affect actual wake-up timing.
-- Catch `CanceledDelayException` and `InterruptedDelayException` (both extend `InterruptedException`). Cancellation does not interrupt the target; external interruption remains set when `InterruptedDelayException` is thrown.
-- Canceled and interrupted states are sticky until reset on the bound/calling thread. Resetting an interrupted state clears that thread’s interrupt flag.
-- `release(...)` removes a thread’s service context and attempts cancellation; `close()` ends service use. Afterwards only `isClosed()` and repeated `close()` calls are allowed.
+- Use `Delayer` with a concrete delayer when one thread owns and performs the delay operations; use `DelayerService` to manage a lazily provisioned delayer for each calling thread.
+- Choose `StandardParkDelayer` / `StandardParkDelayerService` to minimize CPU use, `SpinWaitDelayer` / `SpinWaitDelayerService` for very short waits when busy-wait CPU use is acceptable, or `AdaptiveDelayer` / `AdaptiveDelayerService` for configurable park-and-spin behavior.
 
 ## Documentation
 
-- [Usage guide](docs/llm/usage.txt): Integration examples, public API inventory, and lifecycle details for consumer projects.
-- [README](README.md): Installation variants and a user-facing overview of JDelayer.
+- [Usage guide](docs/llm/usage.txt): Self-contained reference for the complete public Java API, with examples and lifecycle guidance.
+- [README](README.md): User-facing overview, installation metadata, and examples.
