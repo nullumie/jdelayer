@@ -40,5 +40,5 @@ implementation 'io.github.nullumie:jdelayer:2.0.0'
 
 ## Documentation
 
-- [Usage guide](docs/llm/usage.txt): Self-contained reference for the complete public Java API, with examples and lifecycle guidance.
+- [Package index](docs/llm/index.txt): Overview of the exported Java package and links to package API references.
 - [README](README.md): User-facing overview, installation metadata, and examples.

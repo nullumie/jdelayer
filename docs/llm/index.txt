@@ -1,0 +1,7 @@
+# JDelayer API Package Index
+
+This file is a package index. Read only the linked `package/<full.package.name>.txt` file(s) containing the public types you need; do not inspect library source or bytecode unless you need deep debugging or are writing a custom subclass.
+
+JDelayer exposes a single package: its `Delayer` and `DelayerService` abstractions are implemented by direct thread-bound and per-thread service variants. Choose a delayer based on the latency and CPU trade-off required by your application.
+
+- [io.github.nullumie.jdelayer](package/io.github.nullumie.jdelayer.txt): Thread-bound delay primitives, cancellation and lifecycle management, and adaptive, parking, and spinning implementations. Public types: `AbstractDelayer`, `AbstractDelayerService`, `AdaptiveDelayer`, `AdaptiveDelayerService`, `CanceledDelayException`, `Delayer`, `DelayerService`, `InterruptedDelayException`, `SpinWaitDelayer`, `SpinWaitDelayerService`, `StandardParkDelayer`, `StandardParkDelayerService`.
