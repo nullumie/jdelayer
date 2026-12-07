@@ -8,28 +8,34 @@ JDelayer is a lightweight, high-precision Java library for cancelable thread del
 
 ## Installation
 
-Requires Java 21 or newer. JDelayer has no runtime dependencies; JSpecify is a `provided` dependency for nullness annotations.
+Requires Java 21 or newer.
 
-Maven:
+Maven (`pom.xml`):
 
 ```xml
-<dependency>
-    <groupId>io.github.nullumie</groupId>
-    <artifactId>jdelayer</artifactId>
-    <version>2.0.0</version>
-</dependency>
+<dependencies>
+    <dependency>
+        <groupId>io.github.nullumie</groupId>
+        <artifactId>jdelayer</artifactId>
+        <version>2.0.0</version>
+    </dependency>
+</dependencies>
 ```
 
-Gradle (Kotlin DSL):
+Gradle (Kotlin DSL, `build.gradle.kts`):
 
 ```kotlin
-implementation("io.github.nullumie:jdelayer:2.0.0")
+dependencies {
+    implementation("io.github.nullumie:jdelayer:2.0.0")
+}
 ```
 
-Gradle (Groovy DSL):
+Gradle (Groovy DSL, `build.gradle`):
 
 ```groovy
-implementation 'io.github.nullumie:jdelayer:2.0.0'
+dependencies {
+    implementation 'io.github.nullumie:jdelayer:2.0.0'
+}
 ```
 
 ## Quick Start
@@ -48,45 +54,54 @@ public class Main {
 }
 ```
 
-For per-thread delayers provisioned on demand, use a `DelayerService`:
+For example, use a `DelayerService` to pace work between items. It provisions a delayer for the calling thread on the first delay:
 
 ```java
 import io.github.nullumie.jdelayer.StandardParkDelayerService;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-public class ServiceExample {
+public class BatchProcessor {
     public static void main(String[] args) throws InterruptedException {
+        var items = List.of("first", "second", "third");
         try (var service = new StandardParkDelayerService()) {
-            service.delay(100, TimeUnit.MILLISECONDS);
+            for (int i = 0; i < items.size(); i++) {
+                System.out.println("Processing " + items.get(i));
+                if (i + 1 < items.size()) {
+                    service.delay(100, TimeUnit.MILLISECONDS);
+                }
+            }
         }
     }
 }
 ```
 
+If a canceled delayer will be reused, call `reset()` on its bound thread before the next delay (most commonly after catching `CanceledDelayException`). Call `release()` when a thread no longer needs its context in a longer-lived service; closing the service releases all remaining contexts.
+
 ## AI & LLM Documentation
+
+Use the integration overview for a quick introduction, or the API package index to find focused, self-contained references for the public Java APIs.
 
 ### Workspace Setup
 
-Clone this repository alongside your project and reference its LLM documentation from your agent configuration:
+Clone this repository alongside the project that will use JDelayer. Keep both repositories as siblings in a shared `workspace/` directory; the library folder name is `jdelayer`, matching `<artifactId>` in `pom.xml`:
 
 ```text
 workspace/
 ├── your-project/
-│   └── AGENTS.md, CLAUDE.md, or .cursorrules
 └── jdelayer/
-    ├── llms.txt
-    └── docs/
-        └── llm/
-            └── index.txt
 ```
 
-In your project's `AGENTS.md`, `CLAUDE.md`, or `.cursorrules`, point agents to `../jdelayer/llms.txt` or `../jdelayer/docs/llm/index.txt`.
+From `your-project/`, reference either `../jdelayer/llms.txt` for integration guidance or `../jdelayer/docs/llm/index.txt` for the package index in your agent configuration (`AGENTS.md`, `CLAUDE.md`, or `.cursorrules`).
 
 ### Entry Points
 
-- [LLM integration guide](./llms.txt): Dependency details and guidance for choosing an API.
-- [LLM API Package Index](./docs/llm/index.txt): Package overview linking to the self-contained API references in [`docs/llm/package/`](./docs/llm/package/).
+- [`llms.txt`](./llms.txt): integration overview with dependency details and guidance on choosing an API.
+- [API Package Index](./docs/llm/index.txt): explains the package layout and links to self-contained references in [`docs/llm/package/`](./docs/llm/package/).
 
 ## License
 
-JDelayer is licensed under the [GNU Lesser General Public License v3.0 only](licenses/lgpl3.txt) (`LGPL-3.0-only`). See [LICENSE.md](LICENSE.md) for a summary.
+JDelayer is distributed under the GNU Lesser General Public License v3.0 only (SPDX identifier: `LGPL-3.0-only`).
+
+- [Project license information](./LICENSE.md)
+- [Full license text](./licenses/lgpl3.txt)
