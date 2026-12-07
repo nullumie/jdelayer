@@ -45,16 +45,17 @@ The implementations use idle, delaying, canceled, and interrupted states. Cancel
 
 ## `DelayerService`
 
-`DelayerService` extends `AutoCloseable`. Its delay methods always operate on the calling thread's delayer. Its public management operations are:
+`DelayerService` extends `AutoCloseable`. Delay operations use the calling thread's delayer; management operations query or act on the specified thread:
 
 - `boolean isClosed()` reports closure and remains usable after close.
-- `boolean isDelaying(Thread thread)`, `boolean isCanceled(Thread thread)`, `boolean isInterrupted(Thread thread)`, and `boolean hasDelayer(Thread thread)` query a thread; state queries for unregistered threads return `false`.
-- `boolean cancel(Thread thread)` and `boolean cancelAll()` request cancellation while keeping registered delayers in the registry. Cancellation wakes an active delay without interrupting its thread. The return value reports whether any state changed to canceled.
-- `boolean reset()` resets the calling thread's registered delayer; it returns `false` if none is registered.
-- `boolean release()` and `boolean release(Thread thread)` remove a thread's context and attempt to cancel its delayer. `boolean releaseAll()` does this for all contexts. These methods return whether any context was removed.
+- `boolean isDelaying(Thread thread)`, `boolean isCanceled(Thread thread)`, `boolean isInterrupted(Thread thread)`, and `boolean hasDelayer(Thread thread)` query a registered context. State queries for unregistered threads return `false`; these methods do not provision a delayer.
+- `void delay(long duration, TimeUnit unit)`, `void delay(long startNanoTime, long duration, TimeUnit unit)`, and `void delay(long deadline)` block the calling thread and lazily provision its delayer if needed. They can throw `InterruptedDelayException` or `CanceledDelayException`; a null `unit` causes `NullPointerException`.
+- `boolean cancel(Thread thread)` and `boolean cancelAll()` request cancellation while keeping registered delayers in the registry. Cancellation wakes an active delay without interrupting its thread. The return value is `true` only if at least one delayer transitions to canceled; `cancel(Thread)` returns `false` when no delayer is registered for that thread.
+- `boolean reset()` resets the calling thread's registered delayer and returns `false` if none is registered or its state is not canceled or interrupted. Resetting an interrupted delayer clears that thread's interrupt flag; resetting a canceled delayer does not.
+- `boolean release()` and `boolean release(Thread thread)` remove the calling thread's or specified thread's context and attempt to cancel its delayer. `boolean releaseAll()` does this for every context. These methods return `true` if at least one context was removed.
 - `void close()` releases all contexts and attempts to cancel their delayers; it is idempotent.
 
-Thread-taking methods require a non-null thread. `cancel(Thread)` returns `false` when the thread has no registered delayer. Implementations provision delayers lazily on the first `delay(...)` call for a thread; state queries do not create them. Dead-thread entries are expunged during a subsequent provisioning operation. Releasing is useful when a thread is finished and should no longer remain registered; otherwise terminated-thread entries can remain until a later provisioning operation. After close, all service operations other than `isClosed()` and `close()` throw `IllegalStateException`.
+Thread-taking methods require a non-null thread. Implementations provision delayers lazily on the first `delay(...)` call for a thread. Dead-thread entries are expunged during a subsequent provisioning operation. Releasing is useful when a thread is finished and should no longer remain registered; otherwise terminated-thread entries can remain until a later provisioning operation. After close, all operations other than `isClosed()` and `close()` throw `IllegalStateException`.
 
 ## Implementations
 

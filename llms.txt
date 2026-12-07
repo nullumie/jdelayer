@@ -6,7 +6,7 @@
 
 - **Package:** `io.github.nullumie.jdelayer`.
 - **Coordinates:** `io.github.nullumie:jdelayer:2.0.0` (`groupId`: `io.github.nullumie`, `artifactId`: `jdelayer`, `version`: `2.0.0`).
-- **Requirements:** Java 21 or newer; `LGPL-3.0-only`.
+- **Requirements:** Java 21 or newer; GNU Lesser General Public License v3.0 only (`LGPL-3.0-only`).
 - **Runtime dependencies:** None. JSpecify is a `provided` dependency for nullness annotations only.
 
 ### Dependency
