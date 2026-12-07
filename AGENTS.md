@@ -49,6 +49,7 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 ## Test conventions
 
 Tests use JUnit Jupiter and the JUnit Platform Suite:
+
 - **Package placement:** Place test classes in `src/test/java` under `io.github.nullumie.jdelayer.test`, mirroring the production subpackage hierarchy underneath it.
 - **Visibility:** Make test classes `public` when placed in subpackages so the root suite can import them; keep test methods package-private.
 - **Class hierarchy coverage:** Write a dedicated, runnable `*Test.java` class for every production class—including `abstract` base classes (using a minimal stub) and every concrete subclass. Never make test classes `abstract`.
@@ -64,11 +65,14 @@ Tests use JUnit Jupiter and the JUnit Platform Suite:
 Maintain LLM-facing documentation for **external AI agents** integrating this library into another project. Never include contributor instructions, repository build/test commands, or unverified behavior.
 
 When prompted to write or update LLM docs for a specific package, file, or class:
+
 1. Generate or update `docs/llm/package/<full.package.name>.txt` so that it documents the **entire public API of that package**, not just the mentioned class or file.
 2. Update `docs/llm/index.txt` so its package links, summaries, and public type lists match `docs/llm/package/`, and update `llms.txt` if high-level API guidance changed.
 
 ### `llms.txt`
+
 Concise entry point for external AI agents adding this library as a dependency:
+
 - Include the root package name, dependency coordinates (`groupId`, `artifactId`, `version`), copy-pasteable Maven, Gradle (Kotlin DSL), and Gradle (Groovy DSL) dependency snippets, Java/runtime requirements, license, runtime dependencies, and high-level guidance on choosing between APIs.
 - Follow the `llms.txt` structure: an H1 title, a short blockquote summary, concise H2/H3 sections, and a final `## Documentation` H2 section containing a bulleted Markdown link list (`- [Title](path): description`) pointing to `docs/llm/index.txt` and `README.md`.
 - Omit detailed Java code examples.
@@ -77,7 +81,9 @@ Concise entry point for external AI agents adding this library as a dependency:
 ### `docs/llm/` layout & content
 
 Strictly focused on **actual code usage** for external AI agents writing Java code against this library (omit Maven/Gradle dependency snippets and contributor internals):
+
 - **`docs/llm/index.txt` (package index):**
+- 
   - Start with an H1 title (`# JDelayer API Package Index`).
   - State upfront that this file is a package index. Instruct external agents to read only the linked `package/<full.package.name>.txt` file(s) containing the types they need, rather than inspecting source or bytecode (unless deep debugging or writing custom subclasses).
   - Include a brief overview of how packages relate and a bulleted Markdown link list pointing to every file under `docs/llm/package/`.
@@ -104,6 +110,7 @@ Use Conventional Commits (`<type>: <imperative summary>`) with a subject line un
 ## Definition of done
 
 Before completing a task, verify and update the following as needed:
+
 - **Code & build:** Run `./mvnw spotless:apply test javadoc:javadoc -Dmaven.test.skip=false -Dspotless.skip=false` and confirm zero warnings, errors, or leftover `.flattened-pom.xml` files (run `./mvnw clean` if `.flattened-pom.xml` was generated).
 - **Javadocs:** Update `@param`, `@return`, `@throws`, `@see`, and thread-safety/state-transition notes for any modified public or protected APIs.
 - **LLM documentation:** Update `llms.txt`, `docs/llm/index.txt`, and `docs/llm/package/<full.package.name>.txt` per the **LLM documentation** section whenever public APIs, dependencies, or packages change.
