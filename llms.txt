@@ -1,44 +1,44 @@
 # JDelayer
 
-> High-precision, cancelable thread delays for Java, with thread-bound delayers and per-thread services.
+> JDelayer provides high-precision, cancelable thread delays through thread-bound delayers and per-thread services. Callers can choose parking, busy-waiting, or adaptive park-and-spin behavior.
 
-## Library
+## Installation & Requirements
 
-- **Package:** `io.github.nullumie.jdelayer`.
-- **Coordinates:** `io.github.nullumie:jdelayer:2.0.0` (`groupId`: `io.github.nullumie`, `artifactId`: `jdelayer`, `version`: `2.0.0`).
-- **Requirements:** Java 21 or newer; GNU Lesser General Public License v3.0 only (`LGPL-3.0-only`).
-- **Runtime dependencies:** None. JSpecify is a `provided` dependency for nullness annotations only.
+* **Root Package:** `io.github.nullumie.jdelayer`
+* **Group ID:** `io.github.nullumie`
+* **Artifact ID:** `jdelayer`
+* **Version:** `2.0.0`
+* **Java Version:** Java 21+
+* **License:** GNU Lesser General Public License v3.0 only (`LGPL-3.0-only`)
+* **Runtime Dependencies:** None; JSpecify is `provided` for nullness annotations.
 
-### Dependency
-
-Maven:
+### Maven
 
 ```xml
 <dependency>
-    <groupId>io.github.nullumie</groupId>
-    <artifactId>jdelayer</artifactId>
-    <version>2.0.0</version>
+  <groupId>io.github.nullumie</groupId>
+  <artifactId>jdelayer</artifactId>
+  <version>2.0.0</version>
 </dependency>
 ```
 
-Gradle (Kotlin DSL):
+### Gradle (Kotlin DSL)
 
 ```kotlin
 implementation("io.github.nullumie:jdelayer:2.0.0")
 ```
 
-Gradle (Groovy DSL):
+### Gradle (Groovy DSL)
 
 ```groovy
 implementation 'io.github.nullumie:jdelayer:2.0.0'
 ```
 
-## Choose the API
+## Choosing an API
 
-- Use `Delayer` with a concrete delayer when one thread owns and performs the delay operations; use `DelayerService` to manage a lazily provisioned delayer for each calling thread.
-- Choose `StandardParkDelayer` / `StandardParkDelayerService` to minimize CPU use, `SpinWaitDelayer` / `SpinWaitDelayerService` for very short waits when busy-wait CPU use is acceptable, or `AdaptiveDelayer` / `AdaptiveDelayerService` for configurable park-and-spin behavior.
+The single artifact contains the complete API. Use a `Delayer` implementation when a specific thread owns and invokes its delay operations; use a `DelayerService` when the service should provision and manage a delayer for each calling thread. Choose `StandardParkDelayer` or `StandardParkDelayerService` to minimize CPU use, `SpinWaitDelayer` or `SpinWaitDelayerService` for very short waits when busy-waiting is acceptable, or an adaptive implementation for configurable park-and-spin behavior.
 
 ## Documentation
 
-- [Package index](docs/llm/index.txt): Overview of the exported Java package and links to package API references.
-- [README](README.md): User-facing overview, installation metadata, and examples.
+* [API Package Index](docs/llm/index.txt): Complete map of the published package and its public types.
+* [README](README.md): Human-oriented overview, installation details, and examples.
