@@ -1,107 +1,90 @@
 # JDelayer
 
-JDelayer is a lightweight, high-precision Java library for cancelable thread delays.
+JDelayer is a lightweight Java library for delaying thread execution with park, spin-wait, or adaptive park-and-spin strategies. Use a thread-bound `Delayer` directly, or manage independent per-thread delay state through a `DelayerService`.
 
-- Delay a bound thread for a duration or until a `System.nanoTime()`-based deadline.
+## Features
+
+- Delay for a duration or until an absolute deadline based on `System.nanoTime()`.
+- Select parking for lower CPU use, spinning for very short waits, or adaptive park-and-spin behavior.
 - Cancel an active delay without interrupting the target thread.
-- Use per-thread services to manage delayers, with standard parking, spin-wait, or adaptive strategies.
+- Reuse delayers after cancellation or interruption by resetting their state.
+- Provision and manage per-thread delayers through a service.
+
+Delay precision depends on operating-system scheduling; delays are not hard real-time guarantees.
+
+## Requirements
+
+- Java 21 or later.
 
 ## Installation
 
-Requires Java 21 or newer.
-
-Maven (`pom.xml`):
+### Maven
 
 ```xml
-<dependencies>
-    <dependency>
-        <groupId>io.github.nullumie</groupId>
-        <artifactId>jdelayer</artifactId>
-        <version>2.0.0</version>
-    </dependency>
-</dependencies>
+<dependency>
+  <groupId>io.github.nullumie</groupId>
+  <artifactId>jdelayer</artifactId>
+  <version>2.0.0</version>
+</dependency>
 ```
 
-Gradle (Kotlin DSL, `build.gradle.kts`):
+### Gradle (Kotlin DSL)
 
 ```kotlin
-dependencies {
-    implementation("io.github.nullumie:jdelayer:2.0.0")
-}
+implementation("io.github.nullumie:jdelayer:2.0.0")
 ```
 
-Gradle (Groovy DSL, `build.gradle`):
+### Gradle (Groovy DSL)
 
 ```groovy
-dependencies {
-    implementation 'io.github.nullumie:jdelayer:2.0.0'
-}
+implementation 'io.github.nullumie:jdelayer:2.0.0'
 ```
 
 ## Quick Start
 
-Create the delayer on the thread that will call it. Delay operations are synchronous and thread-bound.
+`DelayerService` creates a delayer for each thread on its first delay request. Close the service when it is no longer needed.
 
 ```java
-import io.github.nullumie.jdelayer.StandardParkDelayer;
-import java.util.concurrent.TimeUnit;
-
-public class Main {
-    public static void main(String[] args) throws InterruptedException {
-        var delayer = new StandardParkDelayer(Thread.currentThread());
-        delayer.delay(100, TimeUnit.MILLISECONDS);
-    }
-}
-```
-
-For example, use a `DelayerService` to pace work between items. It provisions a delayer for the calling thread on the first delay:
-
-```java
+import io.github.nullumie.jdelayer.CanceledDelayException;
+import io.github.nullumie.jdelayer.DelayerService;
+import io.github.nullumie.jdelayer.InterruptedDelayException;
 import io.github.nullumie.jdelayer.StandardParkDelayerService;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-public class BatchProcessor {
-    public static void main(String[] args) throws InterruptedException {
-        var items = List.of("first", "second", "third");
-        try (var service = new StandardParkDelayerService()) {
-            for (int i = 0; i < items.size(); i++) {
-                System.out.println("Processing " + items.get(i));
-                if (i + 1 < items.size()) {
-                    service.delay(100, TimeUnit.MILLISECONDS);
-                }
-            }
+public class DelayExample {
+    public static void main(String[] args)
+            throws InterruptedDelayException, CanceledDelayException {
+        try (DelayerService service = new StandardParkDelayerService()) {
+            service.delay(10, TimeUnit.MILLISECONDS);
         }
     }
 }
 ```
 
-If a canceled delayer will be reused, call `reset()` on its bound thread before the next delay (most commonly after catching `CanceledDelayException`). Call `release()` when a thread no longer needs its context in a longer-lived service; closing the service releases all remaining contexts.
+## Usage & Key Concepts
 
-## AI & LLM Documentation
+### Choose a strategy
 
-Use the integration overview for a quick introduction, or the API package index to find focused, self-contained references for the public Java APIs.
+Each strategy is available as a `Delayer` and a `DelayerService`:
 
-### Workspace Setup
+| Strategy | Delayer | Service | Behavior |
+| :--- | :--- | :--- | :--- |
+| Standard park | `StandardParkDelayer` | `StandardParkDelayerService` | Parks with `LockSupport.parkNanos`; generally the most CPU-efficient option. |
+| Spin wait | `SpinWaitDelayer` | `SpinWaitDelayerService` | Busy-waits with `Thread.onSpinWait`; consumes a CPU core and is intended for very short waits. |
+| Adaptive | `AdaptiveDelayer` | `AdaptiveDelayerService` | Parks for most of the delay, then spins near the deadline while adapting to observed wake-up jitter. |
 
-Clone this repository alongside the project that will use JDelayer. Keep both repositories as siblings in a shared `workspace/` directory; the library folder name is `jdelayer`, matching `<artifactId>` in `pom.xml`:
+Use a `Delayer` when one thread should own and control an instance. Use a `DelayerService` when threads need separate delay state managed by a shared service.
 
-```text
-workspace/
-├── your-project/
-└── jdelayer/
-```
+### Cancellation, interruption, and lifecycle
 
-From `your-project/`, reference either `../jdelayer/llms.txt` for integration guidance or `../jdelayer/docs/llm/index.txt` for the package index in your agent configuration (`AGENTS.md`, `CLAUDE.md`, or `.cursorrules`).
+Call `cancel(...)` from another thread to attempt cancellation without setting the target thread's interrupt flag. Cancellation and interruption are sticky states: subsequent delays fail with `CanceledDelayException` or `InterruptedDelayException` until reset. With a `Delayer`, call `reset()` on its bound thread; with a service, `reset()` resets the calling thread's delayer. Resetting an interrupted delayer clears that thread's interrupt flag.
 
-### Entry Points
+A service's `release()` removes the calling thread's context; `release(Thread)` can remove a specific thread's context. Closing the service releases its contexts and attempts to cancel their delayers. A closed service cannot be reused.
 
-- [`llms.txt`](./llms.txt): integration overview with dependency details and guidance on choosing an API.
-- [API Package Index](./docs/llm/index.txt): explains the package layout and links to self-contained references in [`docs/llm/package/`](./docs/llm/package/).
+## Documentation
+
+* **LLM / AI Agent Docs:** [`llms.txt`](llms.txt) and [`docs/llm/index.txt`](docs/llm/index.txt) — provide these files (via raw GitHub URLs or a local clone in your workspace) to your AI coding assistant (Claude Code, Cursor, Copilot, Codex) for token-efficient API usage.
 
 ## License
 
-JDelayer is distributed under the GNU Lesser General Public License v3.0 only (SPDX identifier: `LGPL-3.0-only`).
-
-- [Project license information](./LICENSE.md)
-- [Full license text](./licenses/lgpl3.txt)
+Licensed under the [GNU Lesser General Public License v3.0 only](LICENSE.md).
