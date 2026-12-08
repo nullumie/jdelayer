@@ -1,6 +1,6 @@
 {
   "llm-docs": {
-    "writer": {
+    "maintainer": {
       "entry_file": "./llms.txt",
       "index_file": "./docs/llm/index.txt",
       "package_path": "./docs/llm/package"
