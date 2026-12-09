@@ -1,78 +1,60 @@
 ---
 name: readme
-description: Write, update, or audit README.md for human developers integrating this Java Maven library. Trigger when asked to create/update README.md, sync README installation versions or code examples after API/pom.xml changes, or audit README accuracy.
+description: Write, update, or audit README.md for human developers integrating this Java library (Maven or Gradle). Trigger when asked to create/update README.md, sync README installation versions or code examples after API/build changes, or audit README accuracy.
 ---
 
-# README Maintenance (Java Maven Library)
+# README Maintenance (Java Library)
 
 Maintain a clear, accurate, scannable `README.md` for **human developers** evaluating and integrating this library.
 
+## Configuration Resolution (`.agents/java-llm-docs.json`)
+
+Before inspecting or auditing `README.md`, check `.agents/java-llm-docs.json` at the repository root (**strictly read-only**: never create or modify `.agents/java-llm-docs.json` from this skill):
+* **Project Metadata (`"project"`):** Read `name`, `description`, `build_tool` (auto-detecting `pom.xml` -> `"maven"` or `build.gradle(.kts)` -> `"gradle"` if omitted), `group_id`, `artifact_id`, `version`, `license` (default: `LICENSE.md` or `LICENSE`), and optional `modules` (`<module-key>: { name, description, group_id, artifact_id, version, license }`). Fall back to root/child build files for any omitted fields.
+* **LLM Doc Paths (`"llm_docs"`):** Read `entry_file` (default: `llms.txt`), `index_file` (default: `docs/llm/index.txt`), and `package_path` (default: `docs/llm/package`). Strip leading `./` when formatting Markdown links and exclude these paths when scanning for human-facing guides.
+
 ## Non-Negotiable Constraints
 * **Human-Developer Lens:** Focus on quick evaluation, installation, and idiomatic usage. Do not dump exhaustive API references or multi-paragraph AI agent tutorials.
-* **Published Modules Only:** For multi-module reactors, inspect root `pom.xml` `<modules>` and child `pom.xml` files. Exclude non-published modules (e.g., benchmarks, samples, internal test harnesses, or `<maven.deploy.skip>true</maven.deploy.skip>`).
-* **Source & Metadata Truth:** Every dependency coordinate (`groupId`, `artifactId`, `version`), Java version (`<maven.compiler.release>`), license, and code snippet must match `pom.xml` and `src/main/java` / `src/test/java` (or `<module>/src/main/java` and `<module>/src/test/java`).
-* **No Fabricated URLs:** Never invent external documentation URLs (e.g., `javadoc.io` or GitHub Pages) unless explicitly configured in `pom.xml` or already present in `README.md`.
+* **Documented / Published Modules Only:** If `"project.modules"` is configured in `.agents/java-llm-docs.json`, treat its keys as the authoritative module list; otherwise inspect `pom.xml` `<modules>` (excluding `<maven.deploy.skip>true</maven.deploy.skip>`) or `settings.gradle(.kts)` (including only `maven-publish` library subprojects).
+* **Source & Metadata Truth:** Every dependency coordinate (`group_id`, `artifact_id`, `version`), Java version, license, and code snippet must match `.agents/java-llm-docs.json`, the active build files, and `src/main/java` / `src/test/java` (or `<module>/src/main/java` and `<module>/src/test/java`).
+* **No Fabricated URLs:** Never invent external documentation URLs (e.g., `javadoc.io` or GitHub Pages) unless explicitly configured in the build file or already present in `README.md`.
 * **Compilable Examples:** Every Java snippet in `README.md` must use real public types, exact method signatures, and valid imports—never pseudo-code or unverified methods.
 * **Standardized Documentation & License Sections:**
-  * Always format `## Documentation` using the exact template bullet (`**LLM / AI Agent Docs:** ...`) plus any discovered human-facing guides (excluding `LICENSE.md`, `README.md`, `AGENTS.md`, `docs/llm/**`, and self-links to the repository URL).
-  * Always format `## License` at the bottom of the file as `Licensed under the [<License Name>](LICENSE.md).` matching `<licenses><license><name>` in `pom.xml`.
+  * Format `## Documentation` using `**LLM / AI Agent Docs:** [\`<entry_file>\`](<entry_file>) and [\`<index_file>\`](<index_file>) ...` plus discovered human-facing guides (excluding `<license_file>`, `README.md`, `AGENTS.md`, `.agents/**`, `<entry_file>`, `<index_file>`, `<package_path>/**`, and repository self-links).
+  * Format `## License` at the bottom as `Licensed under the [<License Name>](<license_file>).` matching `"project.license"` (or `LICENSE.md` / `LICENSE` and build-file license metadata).
 * **Surgical Edits:** When updating an existing `README.md`, preserve existing badges, custom phrasing, and overall structure across all other sections—modifying only impacted sections while enforcing the standardized `## Documentation` and `## License` formats.
 
----
-
 ## Execution Modes
-
-Select the workflow below based on how the user invoked the skill:
-* **Write / Update Mode:** User asks to create `README.md` or update specific sections (e.g., new feature example, version bump, new submodule, requirements change) -> Run **Write Workflow**.
-* **Audit Mode:** User asks to audit, verify, or check `README.md` for stale versions, broken links, or outdated snippets -> Run **Audit Workflow** (read-only report unless asked to auto-fix).
-
----
+* **Write / Update Mode:** Create `README.md` or update specific sections -> Run **Write Workflow**.
+* **Audit Mode:** Audit, verify, or check `README.md` for drift or broken links -> Run **Audit Workflow** (read-only unless asked to auto-fix).
 
 ### Write Workflow
-
-1. **Inspect Project Metadata, Code & Existing Docs:**
-   * Read `AGENTS.md` (for the repository layout) and root `pom.xml` (`<name>`, `<description>`, `groupId`, `artifactId`, `version`, `<modules>`, `<maven.compiler.release>`, `<licenses>`, `<url>`, `<scm>`).
-   * If `<modules>` is present, read each published `<module>/pom.xml` (plus any `<packaging>pom</packaging>` BOM module) to count published artifacts and map `artifactId`s and purposes.
-   * Discover existing human-facing documentation by checking root `*.md` files (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`) and non-LLM files under `docs/` (excluding `docs/llm/**`).
-   * Read `src/main/java` and `src/test/java` (across published modules) for primary entry-point classes and idiomatic usage patterns.
-   * If `README.md` already exists, read it completely to preserve existing badges, tone, and structure.
-2. **Draft or Update Sections:**
-   * Use **Variant A (Single-Module)** when there is no `<modules>` section or only 1 published artifact.
-   * Use **Variant B (Multi-Module)** when there are 2+ published artifacts.
-   * For existing READMEs, update only the impacted sections while enforcing the standardized `## Documentation` and `## License` formats.
-3. **Verify Accuracy:**
-   * Confirm all `<version>` tags and `artifactId`s in Maven/Gradle snippets match `pom.xml`.
-   * Cross-check every class name, method call, exception, and `try-with-resources` usage in code blocks against `src/main/java`.
-   * Verify all relative file links (`LICENSE.md`, `docs/llm/index.txt`, `llms.txt`, and discovered guides) resolve to real files in the repository.
-
----
+1. **Inspect Metadata & Code:** Read `.agents/java-llm-docs.json`, `AGENTS.md`, and root/child build files (`pom.xml` or `build.gradle(.kts)` / `settings.gradle(.kts)`). Discover human-facing guides (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and non-LLM files under `docs/`). Read `src/main/java`, `src/test/java`, and `<entry_file>` / `<index_file>` for entry points. Read existing `README.md` completely to preserve style.
+2. **Draft or Update:** Use **Variant A** for 1 published/documented artifact, or **Variant B** for 2+ artifacts. Update only impacted sections while enforcing standardized `## Documentation` and `## License` formats.
+3. **Verify:** Confirm coordinates/versions match `.agents/java-llm-docs.json` and build files, verify Java snippets against `src/main/java`, and ensure all relative links resolve to real files.
 
 ### Audit Workflow (Read-Only Check)
-
-1. **Metadata, Module & Version Check:** Compare `groupId`, `artifactId`(s), `version`, Java version, and license name in `README.md` against root and published child `pom.xml` files. Flag missing modules or stale versions (`VERSION_DRIFT` / `METADATA_DRIFT`).
-2. **Code Snippet Verification:** Inspect every ` ```java ` block in `README.md` against `src/main/java` across published modules to verify that all referenced types, packages, method signatures, and checked exceptions exist and match (`BROKEN_EXAMPLE`).
-3. **Link & Standardized Section Check:** Verify relative Markdown links (including `LICENSE.md`) point to existing repo files (`BROKEN_LINK`), verify `## Documentation` and `## License` match the standardized formats without self-links (`FORMAT_DRIFT`), and check if newly added guides in `AGENTS.md` or `docs/` (excluding `docs/llm/**`) should be linked (`MISSING_DOC_LINK`).
-4. **Emit Report:** Group findings by category (`VERSION_DRIFT`, `METADATA_DRIFT`, `BROKEN_EXAMPLE`, `BROKEN_LINK`, `FORMAT_DRIFT`, `MISSING_DOC_LINK`) or report `PASS: README.md is accurate and up to date.`
-
----
+1. **Metadata & Version Check:** Compare `group_id`, `artifact_id`(s), `version`, Java version, and license in `README.md` against `.agents/java-llm-docs.json` and build files (`VERSION_DRIFT` / `METADATA_DRIFT`).
+2. **Code Snippet Check:** Verify every `java` code block against `src/main/java` (`BROKEN_EXAMPLE`).
+3. **Link & Format Check:** Verify relative links (`BROKEN_LINK`), check `## Documentation` and `## License` formatting (`FORMAT_DRIFT`), and flag unlinked human guides in `AGENTS.md` or `docs/` (`MISSING_DOC_LINK`).
+4. **Emit Report:** Group findings by severity or output `PASS: README.md is accurate and up to date.`
 
 ## Recommended `README.md` Structure
 
-### Variant A: Single-Module Repository (No `<modules>` or 1 Published Artifact)
-
-```markdown
+### Variant A: Single-Module Repository
+````markdown
 # <Project Name>
 
 [Optional Badges: Maven Central, CI Build, License]
 
-[1-2 sentence value proposition explaining what the library does and when to use it.]
+[1-2 sentence value proposition from project.description explaining what the library does and when to use it.]
 
 ## Features
-* [Concise bullet highlighting key capability or design guarantee]
-* [Concise bullet highlighting concurrency, zero-dependency, or performance traits]
+* [Key capability or design guarantee]
+* [Concurrency, zero-dependency, or performance trait]
 
 ## Requirements
-* Java `<maven.compiler.release>` or later
+* Java `<java_release>` or later
 
 ## Installation
 
@@ -96,38 +78,37 @@ implementation 'groupId:artifactId:version'
 ```
 
 ## Quick Start
-[Short, realistic, self-contained Java example showing the primary happy-path workflow.]
+[Short, self-contained Java example showing the primary happy-path workflow.]
 
 ```java
 // Working Java snippet verified against src/test/java
 ```
 
 ## Usage & Key Concepts
-[Brief subsections covering main APIs, configuration options, or lifecycle/cancellation semantics—keep concise.]
+[Concise subsections covering main APIs, configuration options, or lifecycle/cancellation semantics.]
 
 ## Documentation
-* **LLM / AI Agent Docs:** [`llms.txt`](llms.txt) and [`docs/llm/index.txt`](docs/llm/index.txt) — provide these files (via raw GitHub URLs or a local clone in your workspace) to your AI coding assistant (Claude Code, Cursor, Copilot, Codex) for token-efficient API usage.
-* [Any discovered human-facing guides in root or docs/ (excluding docs/llm/)]
+* **LLM / AI Agent Docs:** [`<entry_file>`](<entry_file>) and [`<index_file>`](<index_file>) — provide these files (via raw GitHub URLs or a local clone in your workspace) to your AI coding assistant (Claude Code, Cursor, Copilot, Codex) for token-efficient API usage.
+* [Discovered human-facing guides in root or docs/ (excluding LLM doc paths)]
 
 ## License
-Licensed under the [<License Name>](LICENSE.md).
-```
+Licensed under the [<License Name>](<license_file>).
+````
 
-### Variant B: Multi-Module Repository (2+ Published Artifacts)
-
-```markdown
+### Variant B: Multi-Module Repository
+````markdown
 # <Project Name>
 
 [Optional Badges: Maven Central, CI Build, License]
 
-[1-2 sentence value proposition explaining what the library suite does and when to use it.]
+[1-2 sentence value proposition from project.description explaining what the library suite does and when to use it.]
 
 ## Features
-* [Concise bullet highlighting key capability or modular architecture]
-* [Concise bullet highlighting concurrency, zero-dependency core, or performance traits]
+* [Key capability or modular architecture]
+* [Concurrency, zero-dependency core, or performance trait]
 
 ## Requirements
-* Java `<maven.compiler.release>` or later
+* Java `<java_release>` or later
 
 ## Modules
 
@@ -141,7 +122,6 @@ Licensed under the [<License Name>](LICENSE.md).
 
 ### Maven
 ```xml
-<!-- Optional BOM (if published) -->
 <dependencyManagement>
   <dependencies>
     <dependency>
@@ -174,19 +154,19 @@ implementation 'groupId:...-core:version'
 ```
 
 ## Quick Start
-[Short, realistic, self-contained Java example using the core module.]
+[Short, self-contained Java example using the core module.]
 
 ```java
 // Working Java snippet verified against <core-module>/src/test/java
 ```
 
 ## Usage & Extensions
-[Brief subsections covering core concepts and how optional extension modules plug in.]
+[Concise subsections covering core concepts and how optional extension modules plug in.]
 
 ## Documentation
-* **LLM / AI Agent Docs:** [`llms.txt`](llms.txt) and [`docs/llm/index.txt`](docs/llm/index.txt) — provide these files (via raw GitHub URLs or a local clone in your workspace) to your AI coding assistant (Claude Code, Cursor, Copilot, Codex) for token-efficient API usage.
-* [Any discovered human-facing guides in root or docs/ (excluding docs/llm/)]
+* **LLM / AI Agent Docs:** [`<entry_file>`](<entry_file>) and [`<index_file>`](<index_file>) — provide these files (via raw GitHub URLs or a local clone in your workspace) to your AI coding assistant (Claude Code, Cursor, Copilot, Codex) for token-efficient API usage.
+* [Discovered human-facing guides in root or docs/ (excluding LLM doc paths)]
 
 ## License
-Licensed under the [<License Name>](LICENSE.md).
-```
+Licensed under the [<License Name>](<license_file>).
+````

@@ -1,6 +1,7 @@
 # io.github.nullumie.jdelayer
 
 > **Agent Instruction:** This document is self-contained for `io.github.nullumie.jdelayer`. Do not inspect library source code or bytecode unless deep debugging or writing custom subclasses.
+> **Package Defaults:** `@NullMarked`; reference parameters and return values are non-null unless explicitly annotated `@Nullable`.
 
 ## Public Types
 
@@ -17,7 +18,7 @@
 * `StandardParkDelayer` (`class`)
 * `StandardParkDelayerService` (`class`)
 
-There are no public nested types in this package. The package is `@NullMarked`, so reference parameters and return values are non-null unless explicitly annotated `@Nullable`.
+There are no public nested types in this package.
 
 ## Choosing an API
 

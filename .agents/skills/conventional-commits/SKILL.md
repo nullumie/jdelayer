@@ -9,10 +9,11 @@ Generate accurate, concise Conventional Commit messages (`<type>: <imperative su
 
 ## Path Resolution (`<llm-docs-paths>`)
 
-Before evaluating scopes or CI rules, resolve `<llm-docs-paths>`:
-1. If `.skill-config.json` exists in the repository root and defines an `llm-docs` object, collect all path values inside it (e.g., `entry_file`, `index_file`, `package_path`).
+Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly read-only**: never create, bootstrap, or modify `.agents/java-llm-docs.json` from this skill):
+1. If `.agents/java-llm-docs.json` exists in the repository root and defines an `"llm_docs"` object, collect all path values inside `"llm_docs"` (`entry_file`, `index_file`, `package_path`).
 2. Normalize each path by stripping leading `./` and matching directory paths recursively (e.g., `./docs/llm/package` -> `docs/llm/package/**`).
-3. If `.skill-config.json` or `llm-docs` is absent, default `<llm-docs-paths>` to `llms.txt` and `docs/llm/**`.
+3. If `.agents/java-llm-docs.json` or `"llm_docs"` is absent, default `<llm-docs-paths>` to `llms.txt` and `docs/llm/**`.
+
 
 ---
 
@@ -26,7 +27,7 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>`:
 * **Scopes (Optional):**
   * `readme` -> isolated to `README.md`
   * `llm` -> isolated to `<llm-docs-paths>`
-  * `agents` -> isolated to `AGENTS.md`, `.agents/**`, or `.skill-config.json`
+  * `agents` -> isolated to `AGENTS.md` or `.agents/**`
   * `ci` -> isolated to `.github/**`
   * `<ClassName>` or `<subpackage>` -> targeted changes to a specific Java type or package
   * Omit the scope when changes span multiple unrelated areas.
@@ -35,16 +36,16 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>`:
   * **Multi-file or complex changes:** Leave one blank line after the subject, then add concise bullet points (`- ...`) explaining *what* changed and *why*.
 * **`[skip ci]` Eligibility Guard (Strict):**
   * **Blocklist (Takes Precedence):** **NEVER** append `[skip ci]` if **any** added, modified, renamed, or deleted file matches:
-    * `src/**` (including Javadoc-only or comment-only `.java` edits, as Spotless and `javadoc:javadoc` validate them)
-    * `pom.xml`
-    * `licenses/**`
+    * `src/**` or `*/src/**` (including Javadoc-only or comment-only `.java` edits, as linters and Javadoc tasks validate them)
+    * `pom.xml` or `*/pom.xml`
+    * `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, or `gradle/**`
+    * `licenses/**` or `licences/**`
     * `.mvn/**`
     * `.github/**`
   * **Allowlist:** Append ` [skip ci]` to the subject line **only** when **100%** of changed files avoid the Blocklist and match:
     * `**/*.md`
     * `<llm-docs-paths>`
     * `.agents/**`
-    * `.skill-config.json`
     * `.gitignore`
     * Editor/IDE configs (`.idea/**`, `.vscode/**`, `.editorconfig`, `*.iml`)
 
@@ -53,7 +54,7 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>`:
 ## Execution Workflow
 
 1. **Resolve & Inspect:**
-   * Resolve `<llm-docs-paths>` from `.skill-config.json` (or defaults).
+   * Resolve `<llm-docs-paths>` from `.agents/java-llm-docs.json` (or defaults).
    * Run `git diff --cached --name-status` (plus `git status --porcelain` if reviewing unstaged/untracked files) to list all affected paths, and `git diff --cached` (or `git diff`) to inspect the changes.
 2. **Select Type & Scope:**
    * Choose the primary `type` and optional `scope` from the diff.
@@ -71,7 +72,7 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>`:
 * **Docs-only single file (skips CI):**
   `docs(llm): sync package reference with client changes [skip ci]`
 * **Agents/skill update (skips CI):**
-  `chore(agents): resolve llm-docs paths from .skill-config.json [skip ci]`
+  `chore(agents): resolve llm-docs paths from .agents/java-llm-docs.json [skip ci]`
 * **Javadoc-only edit in Java source (must NOT skip CI):**
   `docs(RetryPolicy): clarify interrupt behavior in Javadoc`
 * **Multi-file feature (must NOT skip CI):**
