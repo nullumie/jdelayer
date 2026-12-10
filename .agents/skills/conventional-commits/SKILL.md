@@ -9,11 +9,9 @@ Generate accurate, concise Conventional Commit messages (`<type>: <imperative su
 
 ## Path Resolution (`<llm-docs-paths>`)
 
-Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly read-only**: never create, bootstrap, or modify `.agents/java-llm-docs.json` from this skill):
-1. If `.agents/java-llm-docs.json` exists in the repository root and defines an `"llm_docs"` object, collect all path values inside `"llm_docs"` (`entry_file`, `index_file`, `package_path`).
-2. Normalize each path by stripping leading `./` and matching directory paths recursively (e.g., `./docs/llm/package` -> `docs/llm/package/**`).
-3. If `.agents/java-llm-docs.json` or `"llm_docs"` is absent, default `<llm-docs-paths>` to `llms.txt` and `docs/llm/**`.
-
+Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly read-only**: never create, bootstrap, or modify `.agents/settings.json` from this skill):
+1. Read `.agents/settings.json` at the repository root if it exists, looking up `"java-llm-docs"` (`entry_file`, `index_file`, `package_path`), and fall back per key to the defaults (`llms.txt`, `docs/llm/index.txt`, `docs/llm/package`).
+2. Normalize each resolved path by stripping any leading `./` and appending `/**` to `package_path` (e.g., `./docs/llm/package` -> `docs/llm/package/**`).
 
 ---
 
@@ -26,8 +24,8 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly rea
 * **Breaking Changes:** Append `!` before `:` (e.g., `feat!: ...` or `refactor(Client)!: ...`) for incompatible public API changes, and include a `BREAKING CHANGE:` footer/note in the body.
 * **Scopes (Optional):**
   * `readme` -> isolated to `README.md`
-  * `llm` -> isolated to `<llm-docs-paths>`
-  * `agents` -> isolated to `AGENTS.md` or `.agents/**`
+  * `llm` -> isolated to generated `<llm-docs-paths>` files
+  * `agents` -> isolated to `AGENTS.md` or `.agents/**` (including `.agents/settings.json`)
   * `ci` -> isolated to `.github/**`
   * `<ClassName>` or `<subpackage>` -> targeted changes to a specific Java type or package
   * Omit the scope when changes span multiple unrelated areas.
@@ -35,10 +33,12 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly rea
   * **Small, single-file changes:** Omit the body completely.
   * **Multi-file or complex changes:** Leave one blank line after the subject, then add concise bullet points (`- ...`) explaining *what* changed and *why*.
 * **`[skip ci]` Eligibility Guard (Strict):**
+  * Check **both** source and destination paths for renamed files (`R*`).
   * **Blocklist (Takes Precedence):** **NEVER** append `[skip ci]` if **any** added, modified, renamed, or deleted file matches:
     * `src/**` or `*/src/**` (including Javadoc-only or comment-only `.java` edits, as linters and Javadoc tasks validate them)
     * `pom.xml` or `*/pom.xml`
-    * `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, or `gradle/**`
+    * `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, `gradle/**`, or `*/gradle/**`
+    * `gradlew`, `gradlew.bat`, `mvnw`, or `mvnw.cmd`
     * `licenses/**` or `licences/**`
     * `.mvn/**`
     * `.github/**`
@@ -54,13 +54,13 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly rea
 ## Execution Workflow
 
 1. **Resolve & Inspect:**
-   * Resolve `<llm-docs-paths>` from `.agents/java-llm-docs.json` (or defaults).
+   * Resolve `<llm-docs-paths>` from `.agents/settings.json` (with per-key defaults).
    * Run `git diff --cached --name-status` (plus `git status --porcelain` if reviewing unstaged/untracked files) to list all affected paths, and `git diff --cached` (or `git diff`) to inspect the changes.
 2. **Select Type & Scope:**
    * Choose the primary `type` and optional `scope` from the diff.
    * If staged files mix unrelated concerns (e.g., a `src/` fix alongside an unrelated `README.md` edit), recommend splitting the commit or prioritize the code change `type`.
 3. **Apply `[skip ci]` Guard:**
-   * Verify all affected paths against the Blocklist first, then the Allowlist. Append ` [skip ci]` only if 100% qualify.
+   * Verify all affected paths (including both sides of renames) against the Blocklist first, then the Allowlist. Append ` [skip ci]` only if 100% qualify.
 4. **Validate & Output:**
    * Confirm the complete subject line is `<= 72` characters (tighten phrasing if longer) and add a bulleted body only for multi-file or complex changes.
    * Output the final commit message (or run `git commit` if explicitly requested).
@@ -72,7 +72,7 @@ Before evaluating scopes or CI rules, resolve `<llm-docs-paths>` (**strictly rea
 * **Docs-only single file (skips CI):**
   `docs(llm): sync package reference with client changes [skip ci]`
 * **Agents/skill update (skips CI):**
-  `chore(agents): resolve llm-docs paths from .agents/java-llm-docs.json [skip ci]`
+  `chore(agents): read java-llm-docs paths from .agents/settings.json [skip ci]`
 * **Javadoc-only edit in Java source (must NOT skip CI):**
   `docs(RetryPolicy): clarify interrupt behavior in Javadoc`
 * **Multi-file feature (must NOT skip CI):**

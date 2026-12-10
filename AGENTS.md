@@ -41,16 +41,16 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 4. **Reentrancy & zero/negative durations:** Re-entrant `delay(...)` calls while in `State.DELAYING` must throw `IllegalStateException`. Even when `duration <= 0` or `deadline <= System.nanoTime()`, validate thread confinement and sticky `CANCELED`/`INTERRUPTED` states before returning.
 5. **Service registry (`AbstractDelayerService`):** Provision `Delayer` instances lazily inside `delay(...)` and expunge dead threads (`!thread.isAlive()`) during provisioning. Never call registry-mutating methods inside `onProvideDelayer(Thread)`, which runs inside `ConcurrentHashMap.computeIfAbsent`. After `close()`, all operations except `isClosed()` and `close()` must throw `IllegalStateException`.
 
-## Java LLM Documentation (Global)
-* In any Java repository (containing `pom.xml`, `build.gradle`, or `build.gradle.kts`), use the global `java-llm-docs` skill (`~/.agents/skills/java-llm-docs/SKILL.md`) for all tasks involving LLM-facing API documentation (`llms.txt`, `docs/llm/index.txt`, `docs/llm/package/*.txt`) or `.agents/java-llm-docs.json`:
-  * **Reading & Dependency Lookup:** When summarizing a Java project via its LLM docs, or when writing/debugging code that uses external Java libraries (configured under `"llm_docs.external"` in `.agents/java-llm-docs.json` or via local Maven/Gradle `-sources.jar` fallback), apply the **Reader** workflow.
-  * **Writing, Syncing & Auditing:** When generating package docs, updating or syncing `.agents/java-llm-docs.json` with build files, syncing docs with `git diff`, or auditing/auto-repairing docs for drift, apply the **Writer** / **Maintainer** workflows.
+## Java LLM Documentation
+* In any Java repository (containing `pom.xml`, `build.gradle`, or `build.gradle.kts`), use the `java-llm-docs` skill (`.agents/skills/java-llm-docs/SKILL.md`) for all tasks involving LLM-facing API documentation (`llms.txt`, `docs/llm/index.txt`, `docs/llm/package/*.txt`) or `"java-llm-docs"` in `.agents/settings.json`:
+  * **Reading & Dependency Lookup:** When summarizing a Java project via its LLM docs, or when writing/debugging code that uses external Java libraries (configured under `"java-llm-docs.dependencies"` in `.agents/settings.json` or via local Maven/Gradle `-sources.jar` fallback), apply the **Reader** workflow.
+  * **Writing, Syncing & Auditing:** When generating package docs, updating `"java-llm-docs"` in `.agents/settings.json`, syncing docs with `git diff` or build changes, or auditing/auto-repairing docs for drift, apply the **Writer** / **Maintainer** workflows.
 
-## README Maintenance (Global)
-* In any Java repository, when creating, updating, syncing, or auditing `README.md` for human developers, follow the global `readme` skill (`~/.agents/skills/readme/SKILL.md`).
+## README Maintenance
+* In any Java repository (containing `pom.xml`, `build.gradle`, or `build.gradle.kts`), when creating, updating, syncing, or auditing `README.md` for human developers, use the `readme` skill (`.agents/skills/readme/SKILL.md`).
 
-## Git Commits (Global)
-* When drafting, validating, or amending commit messages, follow the global `conventional-commits` skill (`~/.agents/skills/conventional-commits/SKILL.md`).
+## Git Commits
+* Whenever preparing a git commit, reviewing staged changes, or drafting, validating, or amending commit messages, use the `conventional-commits` skill (`.agents/skills/conventional-commits/SKILL.md`).
 
 ## Test conventions
 * Run tests with `mvn test`. Whenever writing, updating, refactoring, or auditing tests under `src/test/java`, follow the instructions in `.agents/skills/junit-tests/SKILL.md` (`junit-tests` skill).

@@ -3,7 +3,7 @@
 Use this guide alongside the active build-tool reference loaded in `SKILL.md` when generating or rewriting `<entry_file>`, `<index_file>`, or `<package_path>/<full.package.name>.txt`.
 
 ## 1. Source & Contract Inspection
-1. **Metadata & Modules:** Combine `"project"` (and `"project.modules"` if present) from `.agents/java-llm-docs.json` with build-tool metadata (Java release version, runtime dependencies, and published module list) defined in the active build-tool reference. Any omitted field on a module entry (`name`, `description`, `group_id`, `version`, `license`) inherits from `"project"` or the child build file.
+1. **Metadata & Modules:** Read project coordinates, Java release version, runtime dependencies, and published modules directly from the build files defined in the active build-tool reference. Any omitted field on a child module (`name`, `description`, `groupId`, `version`, `license`) inherits from the root build file.
 2. **Package-Level Atomicity (Target Resolution):**
    * If the user names a specific module, package, class, or `.java` file path, resolve its enclosing Java package(s) first.
    * Always read **every** `.java` file in each target package under `src/main/java/` or `<module>/src/main/java/` (plus `module-info.java` and matching `src/test/java/` tests), regenerate the entire `<package_path>/<full.package.name>.txt` file, and reconcile `<index_file>` (and `<entry_file>` if missing).
@@ -12,27 +12,27 @@ Use this guide alongside the active build-tool reference loaded in `SKILL.md` wh
    * Record all `public` top-level and nested `class`, `interface`, `enum`, `record`, and `@interface` types, `sealed` `permits` clauses, generic bounds, nullability annotations (`@Nullable`, `@NotNull`, JSpecify), and checked/unchecked exceptions.
    * Tag `@Deprecated` types and members clearly with `[DEPRECATED]` (noting `forRemoval = true` and the recommended replacement from Javadoc if present) so consuming agents avoid them.
 5. **External & Third-Party Types:**
-   * When a public signature, generic bound, exception, or verified usage example exposes a non-JDK third-party type, consult [Reader Guide](reader.md) to verify that external type's exact contract, nullability, and usage (via `"llm_docs.dependencies"` in `.agents/java-llm-docs.json` if configured, or the `-sources.jar` fallback).
-   * Reference the external type **solely by its fully qualified Java class name** in generated docs—never invent external URLs, copy local workspace paths from `"llm_docs.dependencies"`, or duplicate the external library's documentation.
+   * When a public signature, generic bound, exception, or verified usage example exposes a non-JDK third-party type, consult [Reader Guide](reader.md) to verify that external type's exact contract, nullability, and usage (via `"java-llm-docs.dependencies"` in `.agents/settings.json` if configured, or the `-sources.jar` fallback).
+   * Reference the external type **solely by its fully qualified Java class name** in generated docs—never invent external URLs, copy local workspace paths from `"java-llm-docs.dependencies"`, or duplicate the external library's documentation.
 
 ## 2. File Specifications
 
 ### A. `<entry_file>` (Root Entry Point)
 Concise dependency and routing guide. **Do not include detailed Java code examples.**
 
-* **Summary Blockquote:** Populate `>` with `"project.description"` if configured; otherwise write a concise 1–2 sentence summary verified from the codebase.
+* **Summary Blockquote:** Populate `>` with the build-file description if present; otherwise write a concise 1–2 sentence summary verified from the codebase.
 * **Single-Module Layout (1 Published Artifact):** Fold `Artifact ID` and `Runtime Dependencies` directly into `Installation & Requirements`.
-* **Multi-Module Layout (2+ Published Artifacts):** Replace single `Artifact ID` / `Runtime Dependencies` lines with a `Published Modules` table (`Artifact ID | Description | Runtime Dependencies`) using `"project.modules"` metadata (`description`, `name`, `group_id`, `artifact_id`, `version`, `license`) and include BOM dependency management if a BOM exists. If a published module overrides the root `group_id`, `version`, or `license`, display its full `groupId:artifactId:version` coordinate (and module license) in the `Published Modules` table.
+* **Multi-Module Layout (2+ Published Artifacts):** Replace single `Artifact ID` / `Runtime Dependencies` lines with a `Published Modules` table (`Artifact ID | Description | Runtime Dependencies`) using published module metadata (`description`, `name`, `groupId`, `artifactId`, `version`, `license`) and include BOM dependency management if a BOM exists. If a published module overrides the root `groupId`, `version`, or `license`, display its full `groupId:artifactId:version` coordinate (and module license) in the `Published Modules` table.
 
 ````markdown
 # <Library Name>
 
-> <project.description or 1-2 sentence summary of what the library solves for external callers.>
+> <1-2 sentence summary from build file or verified from the codebase.>
 
 ## Installation & Requirements
 * **Root Package:** `<common_base_package>` *(compute the longest common package prefix across all exported public packages in `src/main/java` / `<module>/src/main/java`; omit this bullet if packages share no common prefix)*
-* **Group ID:** `<group_id>`
-* **Artifact ID:** `<artifact_id>` *(in multi-module repos, use the Published Modules table instead)*
+* **Group ID:** `<groupId>`
+* **Artifact ID:** `<artifactId>` *(in multi-module repos, use the Published Modules table instead)*
 * **Version:** `<version>`
 * **Java Version:** Java `<java_release>`+
 * **License:** [License Name] (`<SPDX-Identifier>`)
@@ -41,20 +41,20 @@ Concise dependency and routing guide. **Do not include detailed Java code exampl
 ### Maven
 ```xml
 <dependency>
-  <groupId><group_id></groupId>
-  <artifactId><artifact_id></artifactId>
+  <groupId><groupId></groupId>
+  <artifactId><artifactId></artifactId>
   <version><version></version>
 </dependency>
 ```
 
 ### Gradle (Kotlin DSL)
 ```kotlin
-implementation("<group_id>:<artifact_id>:<version>")
+implementation("<groupId>:<artifactId>:<version>")
 ```
 
 ### Gradle (Groovy DSL)
 ```groovy
-implementation '<group_id>:<artifact_id>:<version>'
+implementation '<groupId>:<artifactId>:<version>'
 ```
 
 ## Choosing an API
@@ -84,7 +84,7 @@ Strictly focused on **code usage**. Omit Maven/Gradle snippets and build instruc
 * `<relative-package-dir>` is the relative path from `<index_file>`'s parent directory to `<package_path>` (no leading `/`).
 * Include `(`artifactId`)` after each link **only** in multi-module repositories.
 * Every `public` top-level and nested type in that package must appear in `Public types:`.
-* **Grouping for Large Projects (10+ Packages):** Group `## Packages` under `### <Sub-Domain or Module Name>` subheadings (using `"project.modules.<key>.name"` when available) so agents can scan large APIs quickly.
+* **Grouping for Large Projects (10+ Packages):** Group `## Packages` under `### <Sub-Domain or Module Name>` subheadings (using the module's build-file `<name>` or `artifactId` when available) so agents can scan large APIs quickly.
 
 ### C. `<package_path>/<full.package.name>.txt` (Package Reference)
 Strictly focused on **code usage**. Omit Maven/Gradle XML/DSL snippets and build instructions.

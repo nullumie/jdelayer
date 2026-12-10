@@ -42,11 +42,11 @@ Construct absolute deadlines using `System.nanoTime()` and a `TimeUnit` conversi
 
 `Delayer` defines a synchronous delay bound to one thread. Its methods are:
 
-* `boolean isDelaying()`, `boolean isCanceled()`, and `boolean isInterrupted()` — state queries callable from any thread.
+* `boolean isDelaying()`, `boolean isCanceled()`, and `boolean isInterrupted()` — for `AbstractDelayer` implementations, lock-free state queries callable from any thread.
 * `default void delay(long duration, TimeUnit unit) throws InterruptedDelayException, CanceledDelayException` — delay from the current `System.nanoTime()` value.
 * `void delay(long startNanoTime, long duration, TimeUnit unit) throws InterruptedDelayException, CanceledDelayException` — delay relative to a monotonic start timestamp.
 * `void delay(long deadline) throws InterruptedDelayException, CanceledDelayException` — delay until an absolute monotonic deadline.
-* `boolean cancel()` — callable from any thread.
+* `boolean cancel()` — for `AbstractDelayer` implementations, lock-free and callable from any thread.
 * `boolean reset()` — callable only on the bound thread.
 
 * For `AbstractDelayer` implementations, `delay(...)` throws `InterruptedDelayException` or `CanceledDelayException` when the delayer is in the corresponding terminal state, or transitions to it during the delay. A `null` `TimeUnit` throws `NullPointerException` after the thread check.
