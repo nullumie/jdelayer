@@ -36,7 +36,7 @@ Before writing, refactoring, or reviewing any `.java` file, inspect the reposito
 ## 2. Role Routing & Execution Rules
 
 Load **only** the reference file(s) needed for the user's request:
-* **Production Code (`src/main/java` / `module-info.java`):** Read [Style and Conventions](references/style-and-conventions.md). Read sibling classes in the target package (`package-info.java`, existing interfaces/abstract bases, shared `*Validators`/`*Preconditions` helpers, and custom exceptions) before editing so naming, static imports, package visibility, and design patterns stay consistent.
+* **Production Code (`src/main/java` / `module-info.java`):** Read [Style and Conventions](references/style-and-conventions.md). Read sibling classes in the target package (`package-info.java`, existing interfaces/abstract bases, shared `*Utils` helpers, and custom exceptions) before editing so naming, static imports, package visibility, and design patterns stay consistent.
 * **Unit Tests (`src/test/java`):** Read [JUnit Jupiter Test Guide](references/junit-tests.md) (and [Style and Conventions](references/style-and-conventions.md) for general Java formatting/modifier alignment).
 * **Combined Feature + Tests:** Implement and compile `src/main/java` first via [Style and Conventions](references/style-and-conventions.md), then write/update and run tests via [JUnit Jupiter Test Guide](references/junit-tests.md).
 * **Read-Only Review vs. Edit Mode:** If the user asks to *review*, *check*, or *audit* code or tests without requesting edits, report findings without modifying files; otherwise apply changes, run Spotless (if `<uses_spotless>` is true), and verify compilation/tests (`mvn test-compile` / `mvn test` or `./gradlew testClasses` / `./gradlew test`).
