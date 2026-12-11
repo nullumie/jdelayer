@@ -18,17 +18,20 @@
  */
 package io.github.nullumie.jdelayer;
 
+import static io.github.nullumie.jdelayer.AdaptiveDelayerUtils.*;
+
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * High-precision {@link Delayer} implementation using an adaptive hybrid park/spin-wait algorithm.
+ * Provides high-precision delays using an adaptive hybrid park/spin-wait algorithm.
  *
  * <p>To balance CPU efficiency with sub-millisecond timing accuracy, this implementation parks the
  * bound thread via {@link LockSupport#parkNanos(long)} for the bulk of the delay duration while
  * reserving a dynamic spin-wait tail ({@link Thread#onSpinWait()}) to absorb operating system
- * scheduler wakeup jitter. The spin window starts at {@code minSpinWindow} and is continuously
- * calibrated within {@code [minSpinWindow, maxSpinWindow]} using an asymmetric exponential moving
- * average (EMA) of bounded park overshoot.
+ * scheduler wakeup jitter. The spin window starts at {@code minSpinWindow} and is calibrated within
+ * {@code [minSpinWindow, maxSpinWindow]} using an asymmetric exponential moving average of bounded
+ * park overshoot. Delay and reset operations must run on the bound thread; cancellation and state
+ * queries may be called from any thread.
  *
  * @see AbstractDelayer
  * @see Delayer
@@ -43,21 +46,22 @@ public final class AdaptiveDelayer extends AbstractDelayer {
     private volatile long spinWindow;
 
     /**
-     * Constructs an {@code AdaptiveDelayer} bound to the specified thread.
+     * Constructs an idle delayer bound to the specified thread, with its spin window initialized to
+     * {@code minSpinWindow}.
      *
      * @param thread the authorized target thread
      * @param minSpinWindow minimum spin-wait window in nanoseconds (must be {@code >= 0})
      * @param maxSpinWindow maximum spin-wait window in nanoseconds (must be {@code >=
      *     minSpinWindow})
      * @param spinThresholdFactor multiplier applied to the current spin window to determine when to
-     *     transition from parking to spinning (must be within {@code [0.0, 1.0]})
+     *     transition from parking to spinning, within {@code [0.0, 1.0]}
      * @param spinWindowDecreaseSmoothing exponential smoothing factor applied when observed OS
-     *     jitter is lower than the current spin window (must be within {@code [0.0, 1.0]})
+     *     jitter is lower than the current spin window, within {@code [0.0, 1.0]}
      * @param spinWindowIncreaseSmoothing exponential smoothing factor applied when observed OS
-     *     jitter is greater than or equal to the current spin window (must be within {@code [0.0,
-     *     1.0]})
+     *     jitter is greater than or equal to the current spin window, within {@code [0.0, 1.0]}
      * @throws NullPointerException if {@code thread} is {@code null}
-     * @throws IllegalArgumentException if any numeric parameter falls outside its valid range or is
+     * @throws IllegalArgumentException if {@code minSpinWindow} is negative, {@code maxSpinWindow}
+     *     is less than {@code minSpinWindow}, or any factor is outside {@code [0.0, 1.0]} or is
      *     {@code NaN}
      */
     public AdaptiveDelayer(
@@ -69,7 +73,7 @@ public final class AdaptiveDelayer extends AbstractDelayer {
             double spinWindowIncreaseSmoothing) {
         super(thread);
         this.minSpinWindow = validateMinSpinWindow(minSpinWindow);
-        this.maxSpinWindow = validateMaxSpinWindow(minSpinWindow, maxSpinWindow);
+        this.maxSpinWindow = validateMaxSpinWindow(this.minSpinWindow, maxSpinWindow);
         this.spinThresholdFactor = validateFactorRange(spinThresholdFactor);
         this.spinWindowDecreaseSmoothing = validateFactorRange(spinWindowDecreaseSmoothing);
         this.spinWindowIncreaseSmoothing = validateFactorRange(spinWindowIncreaseSmoothing);
@@ -95,7 +99,7 @@ public final class AdaptiveDelayer extends AbstractDelayer {
     }
 
     /**
-     * Returns the spin threshold factor coefficient.
+     * Returns the multiplier used to determine when parking transitions to spinning.
      *
      * @return the threshold factor
      */
@@ -104,7 +108,8 @@ public final class AdaptiveDelayer extends AbstractDelayer {
     }
 
     /**
-     * Returns the downward scaling smoothing coefficient.
+     * Returns the smoothing factor used when the observed park overshoot is below the current spin
+     * window.
      *
      * @return the decrease smoothing coefficient
      */
@@ -113,7 +118,8 @@ public final class AdaptiveDelayer extends AbstractDelayer {
     }
 
     /**
-     * Returns the upward scaling smoothing coefficient.
+     * Returns the smoothing factor used when the observed park overshoot is at least the current
+     * spin window.
      *
      * @return the increase smoothing coefficient
      */
@@ -124,10 +130,31 @@ public final class AdaptiveDelayer extends AbstractDelayer {
     /**
      * Returns the current calibrated spin-wait window in nanoseconds.
      *
+     * <p>The returned value is safe to read from any thread and is between the configured minimum
+     * and maximum, inclusive.
+     *
      * @return the active spin window
      */
     public long getSpinWindow() {
         return spinWindow;
+    }
+
+    @Override
+    public String toString() {
+        return "AdaptiveDelayer["
+                + "minSpinWindow="
+                + minSpinWindow
+                + ", maxSpinWindow="
+                + maxSpinWindow
+                + ", spinThresholdFactor="
+                + spinThresholdFactor
+                + ", spinWindowDecreaseSmoothing="
+                + spinWindowDecreaseSmoothing
+                + ", spinWindowIncreaseSmoothing="
+                + spinWindowIncreaseSmoothing
+                + ", spinWindow="
+                + spinWindow
+                + ']';
     }
 
     @Override
@@ -171,46 +198,5 @@ public final class AdaptiveDelayer extends AbstractDelayer {
         } else {
             Thread.onSpinWait();
         }
-    }
-
-    @Override
-    public String toString() {
-        return "AdaptiveDelayer["
-                + "minSpinWindow="
-                + minSpinWindow
-                + ", maxSpinWindow="
-                + maxSpinWindow
-                + ", spinThresholdFactor="
-                + spinThresholdFactor
-                + ", spinWindowDecreaseSmoothing="
-                + spinWindowDecreaseSmoothing
-                + ", spinWindowIncreaseSmoothing="
-                + spinWindowIncreaseSmoothing
-                + ", spinWindow="
-                + spinWindow
-                + ']';
-    }
-
-    static long validateMinSpinWindow(long minSpinWindow) {
-        if (minSpinWindow >= 0) return minSpinWindow;
-        throw new IllegalArgumentException(
-                "Invalid min spin window: Value cannot be negative. Provided: " + minSpinWindow);
-    }
-
-    static long validateMaxSpinWindow(long minSpinWindow, long maxSpinWindow) {
-        if (maxSpinWindow >= minSpinWindow) return maxSpinWindow;
-        throw new IllegalArgumentException(
-                "Invalid spin window range: Max spin window ("
-                        + maxSpinWindow
-                        + ") cannot be smaller than min spin window ("
-                        + minSpinWindow
-                        + ").");
-    }
-
-    static double validateFactorRange(double factor) {
-        if (factor >= 0.0d && factor <= 1.0d) return factor;
-        throw new IllegalArgumentException(
-                "Invalid factor: Value must be within the range [0.0, 1.0] (inclusive). Provided: "
-                        + factor);
     }
 }

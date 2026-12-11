@@ -21,21 +21,21 @@ package io.github.nullumie.jdelayer;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Provides centralized management for per-thread delay operations.
+ * Provides thread-safe, centralized management of delays using one delayer per calling thread.
  *
  * @see Delayer
  */
 public interface DelayerService extends AutoCloseable {
 
     /**
-     * Checks whether this service has been closed.
+     * Returns whether this service has been closed.
      *
      * @return {@code true} if closed; {@code false} otherwise
      */
     boolean isClosed();
 
     /**
-     * Checks if the specified thread is currently executing a delay operation.
+     * Returns whether the specified thread is currently executing a delay.
      *
      * @param thread the target thread
      * @return {@code true} if delaying; {@code false} otherwise
@@ -45,7 +45,7 @@ public interface DelayerService extends AutoCloseable {
     boolean isDelaying(Thread thread);
 
     /**
-     * Checks if the delayer associated with the specified thread is in a canceled state.
+     * Returns whether the specified thread's delayer is in its canceled state.
      *
      * @param thread the target thread
      * @return {@code true} if canceled; {@code false} otherwise
@@ -55,7 +55,7 @@ public interface DelayerService extends AutoCloseable {
     boolean isCanceled(Thread thread);
 
     /**
-     * Checks if the delayer associated with the specified thread is in an interrupted state.
+     * Returns whether the specified thread's delayer or thread is interrupted.
      *
      * @param thread the target thread
      * @return {@code true} if interrupted; {@code false} otherwise
@@ -65,7 +65,7 @@ public interface DelayerService extends AutoCloseable {
     boolean isInterrupted(Thread thread);
 
     /**
-     * Checks whether a delayer context is registered for the specified thread.
+     * Returns whether a delayer is registered for the specified thread.
      *
      * @param thread the target thread
      * @return {@code true} if a delayer context exists; {@code false} otherwise
@@ -100,7 +100,10 @@ public interface DelayerService extends AutoCloseable {
     boolean releaseAll();
 
     /**
-     * Releases the calling thread from this service.
+     * Releases the calling thread's delayer from this service.
+     *
+     * <p><b>Default implementation:</b> Delegates to {@link #release(Thread)} with the calling
+     * thread.
      *
      * @return {@code true} if a delayer context was registered for the calling thread and released;
      *     {@code false} otherwise
@@ -112,9 +115,15 @@ public interface DelayerService extends AutoCloseable {
     }
 
     /**
-     * Blocks the current thread for the specified duration starting from the current time.
+     * Delays the calling thread for the specified duration starting from the current time.
      *
-     * @param duration the length of time to delay
+     * <p>A non-positive duration does not wait, but the implementation still validates the service
+     * state and time unit.
+     *
+     * <p><b>Default implementation:</b> Delegates to {@link #delay(long, long, TimeUnit)} using the
+     * current {@link System#nanoTime()} as the start timestamp.
+     *
+     * @param duration the delay duration; non-positive values do not wait
      * @param unit the time unit of {@code duration}
      * @throws InterruptedDelayException if interrupted during the delay or if already in an
      *     interrupted state
@@ -129,10 +138,14 @@ public interface DelayerService extends AutoCloseable {
     }
 
     /**
-     * Blocks the current thread for the specified duration relative to a given start timestamp.
+     * Delays the calling thread for the specified duration relative to a start timestamp.
+     *
+     * <p>A non-positive duration or a start timestamp whose duration has already elapsed does not
+     * wait, but the implementation still validates the service state and time unit.
      *
      * @param startNanoTime the start timestamp in nanoseconds relative to {@link System#nanoTime()}
-     * @param duration the duration to delay from {@code startNanoTime}
+     * @param duration the delay duration from {@code startNanoTime}; non-positive values do not
+     *     wait
      * @param unit the time unit of {@code duration}
      * @throws InterruptedDelayException if interrupted during the delay or if already in an
      *     interrupted state
@@ -145,7 +158,10 @@ public interface DelayerService extends AutoCloseable {
             throws InterruptedDelayException, CanceledDelayException;
 
     /**
-     * Blocks the current thread until the specified deadline.
+     * Delays the calling thread until the specified deadline.
+     *
+     * <p>A deadline that has passed does not wait, but the implementation still validates the
+     * service state.
      *
      * @param deadline absolute timestamp in nanoseconds relative to {@link System#nanoTime()}
      * @throws InterruptedDelayException if interrupted during the wait or if already in an
@@ -192,11 +208,11 @@ public interface DelayerService extends AutoCloseable {
     boolean reset();
 
     /**
-     * Closes the service, releasing all thread contexts and attempting to cancel their delayers.
+     * Closes this service, releasing all thread contexts and attempting to cancel their delayers.
      * In-flight delays whose delayers transition to the canceled state will fail with {@link
      * CanceledDelayException}; delayers already in the interrupted state remain interrupted.
      * Subsequent operations other than {@link #isClosed()} and {@code close()} throw {@link
-     * IllegalStateException}.
+     * IllegalStateException}. Repeated calls have no effect.
      */
     @Override
     void close();

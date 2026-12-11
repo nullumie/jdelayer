@@ -21,8 +21,10 @@ package io.github.nullumie.jdelayer;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * A {@link Delayer} implementation that suspends execution using {@link
- * LockSupport#parkNanos(long)}.
+ * Delays by parking the bound thread with {@link LockSupport#parkNanos(long)}.
+ *
+ * <p>The thread may wake before the requested deadline because of spurious wakeups, cancellation,
+ * or interruption; the enclosing delay operation rechecks the deadline and state.
  *
  * @see AbstractDelayer
  * @see Delayer
@@ -30,7 +32,7 @@ import java.util.concurrent.locks.LockSupport;
 public final class StandardParkDelayer extends AbstractDelayer {
 
     /**
-     * Constructs a new {@code StandardParkDelayer} bound to the specified thread.
+     * Constructs an idle delayer bound to the specified thread.
      *
      * @param thread the authorized target thread
      * @throws NullPointerException if {@code thread} is {@code null}

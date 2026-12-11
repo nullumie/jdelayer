@@ -18,9 +18,14 @@
  */
 package io.github.nullumie.jdelayer;
 
+import static io.github.nullumie.jdelayer.AdaptiveDelayerUtils.*;
+
 /**
- * A {@link DelayerService} implementation that provisions per-thread {@link AdaptiveDelayer}
- * instances configured with a shared adaptive calibration profile.
+ * Provisions per-thread {@link AdaptiveDelayer} instances with a shared calibration profile.
+ *
+ * <p>Each thread's delayer calibrates its spin window independently. The initial window for each
+ * delayer is {@code minSpinWindow}; delays and resets run on the calling thread, while cancellation
+ * and state queries may be performed by other threads.
  *
  * @see AdaptiveDelayer
  * @see AbstractDelayerService
@@ -34,20 +39,20 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     private final double spinWindowIncreaseSmoothing;
 
     /**
-     * Constructs an {@code AdaptiveDelayerService} with the specified calibration profile.
+     * Constructs an open service with the specified adaptive calibration profile.
      *
      * @param minSpinWindow minimum spin-wait window in nanoseconds (must be {@code >= 0})
      * @param maxSpinWindow maximum spin-wait window in nanoseconds (must be {@code >=
      *     minSpinWindow})
      * @param spinThresholdFactor multiplier applied to the current spin window to determine when to
-     *     transition from parking to spinning (must be within {@code [0.0, 1.0]})
+     *     transition from parking to spinning, within {@code [0.0, 1.0]}
      * @param spinWindowDecreaseSmoothing exponential smoothing factor applied when observed OS
-     *     jitter is lower than the current spin window (must be within {@code [0.0, 1.0]})
+     *     jitter is lower than the current spin window, within {@code [0.0, 1.0]}
      * @param spinWindowIncreaseSmoothing exponential smoothing factor applied when observed OS
-     *     jitter is greater than or equal to the current spin window (must be within {@code [0.0,
-     *     1.0]})
-     * @throws IllegalArgumentException if any parameter falls outside its valid range or is {@code
-     *     NaN}
+     *     jitter is greater than or equal to the current spin window, within {@code [0.0, 1.0]}
+     * @throws IllegalArgumentException if {@code minSpinWindow} is negative, {@code maxSpinWindow}
+     *     is less than {@code minSpinWindow}, or any factor is outside {@code [0.0, 1.0]} or is
+     *     {@code NaN}
      */
     public AdaptiveDelayerService(
             long minSpinWindow,
@@ -55,13 +60,11 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
             double spinThresholdFactor,
             double spinWindowDecreaseSmoothing,
             double spinWindowIncreaseSmoothing) {
-        this.minSpinWindow = AdaptiveDelayer.validateMinSpinWindow(minSpinWindow);
-        this.maxSpinWindow = AdaptiveDelayer.validateMaxSpinWindow(minSpinWindow, maxSpinWindow);
-        this.spinThresholdFactor = AdaptiveDelayer.validateFactorRange(spinThresholdFactor);
-        this.spinWindowDecreaseSmoothing =
-                AdaptiveDelayer.validateFactorRange(spinWindowDecreaseSmoothing);
-        this.spinWindowIncreaseSmoothing =
-                AdaptiveDelayer.validateFactorRange(spinWindowIncreaseSmoothing);
+        this.minSpinWindow = validateMinSpinWindow(minSpinWindow);
+        this.maxSpinWindow = validateMaxSpinWindow(this.minSpinWindow, maxSpinWindow);
+        this.spinThresholdFactor = validateFactorRange(spinThresholdFactor);
+        this.spinWindowDecreaseSmoothing = validateFactorRange(spinWindowDecreaseSmoothing);
+        this.spinWindowIncreaseSmoothing = validateFactorRange(spinWindowIncreaseSmoothing);
     }
 
     /**
@@ -83,7 +86,7 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     }
 
     /**
-     * Returns the spin threshold factor coefficient.
+     * Returns the multiplier used to determine when parking transitions to spinning.
      *
      * @return the threshold factor
      */
@@ -92,7 +95,8 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     }
 
     /**
-     * Returns the downward scaling smoothing coefficient.
+     * Returns the smoothing factor used when the observed park overshoot is below the current spin
+     * window.
      *
      * @return the decrease smoothing coefficient
      */
@@ -101,7 +105,8 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     }
 
     /**
-     * Returns the upward scaling smoothing coefficient.
+     * Returns the smoothing factor used when the observed park overshoot is at least the current
+     * spin window.
      *
      * @return the increase smoothing coefficient
      */
@@ -127,17 +132,6 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
     }
 
     @Override
-    protected Delayer onProvideDelayer(Thread thread) {
-        return new AdaptiveDelayer(
-                thread,
-                minSpinWindow,
-                maxSpinWindow,
-                spinThresholdFactor,
-                spinWindowDecreaseSmoothing,
-                spinWindowIncreaseSmoothing);
-    }
-
-    @Override
     public String toString() {
         return "AdaptiveDelayerService["
                 + "minSpinWindow="
@@ -151,5 +145,16 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
                 + ", spinWindowIncreaseSmoothing="
                 + spinWindowIncreaseSmoothing
                 + ']';
+    }
+
+    @Override
+    protected Delayer onProvideDelayer(Thread thread) {
+        return new AdaptiveDelayer(
+                thread,
+                minSpinWindow,
+                maxSpinWindow,
+                spinThresholdFactor,
+                spinWindowDecreaseSmoothing,
+                spinWindowIncreaseSmoothing);
     }
 }

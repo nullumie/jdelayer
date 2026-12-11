@@ -18,36 +18,49 @@
  */
 package io.github.nullumie.jdelayer;
 
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-/** Defines a thread-bound synchronous boundary for blocking thread execution. */
+/**
+ * Defines a thread-bound controller for synchronous delays.
+ *
+ * <p>Implementations bind delay and reset operations to one thread. State queries and cancellation
+ * may be called from other threads.
+ */
 public interface Delayer {
 
     /**
-     * Checks if the bound thread is currently executing a delay.
+     * Returns whether a delay is currently in progress.
      *
      * @return {@code true} if delaying; {@code false} otherwise
      */
     boolean isDelaying();
 
     /**
-     * Checks if the delayer is currently in a canceled state.
+     * Returns whether this delayer is in its sticky canceled state.
      *
      * @return {@code true} if canceled; {@code false} otherwise
      */
     boolean isCanceled();
 
     /**
-     * Checks if the delayer is currently in an interrupted state.
+     * Returns whether this delayer or its bound thread is interrupted.
      *
-     * @return {@code true} if interrupted; {@code false} otherwise
+     * @return {@code true} if interrupted and the delayer is not canceled; {@code false} otherwise.
+     *     A sticky interrupted state remains {@code true} until {@link #reset()} is called.
      */
     boolean isInterrupted();
 
     /**
-     * Blocks the bound thread for the specified duration starting from the current time.
+     * Delays the bound thread for the specified duration starting from the current time.
      *
-     * @param duration the duration to delay
+     * <p>A non-positive duration does not wait, but the implementation still validates the call's
+     * thread and lifecycle state.
+     *
+     * <p><b>Default implementation:</b> Validates {@code unit} and delegates to {@link #delay(long,
+     * long, TimeUnit)} using the current {@link System#nanoTime()} as the start timestamp.
+     *
+     * @param duration the delay duration; non-positive values do not wait
      * @param unit the time unit of {@code duration}
      * @throws InterruptedDelayException if interrupted during the delay or if already in an
      *     interrupted state
@@ -58,14 +71,19 @@ public interface Delayer {
      */
     default void delay(long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
-        delay(System.nanoTime(), duration, unit);
+        TimeUnit validatedUnit = Objects.requireNonNull(unit, "unit must not be null");
+        delay(System.nanoTime(), duration, validatedUnit);
     }
 
     /**
-     * Blocks the bound thread for the specified duration relative to a given start timestamp.
+     * Delays the bound thread for the specified duration relative to a start timestamp.
+     *
+     * <p>A non-positive duration or a start timestamp whose duration has already elapsed does not
+     * wait, but the implementation still validates the call's thread and lifecycle state.
      *
      * @param startNanoTime the start timestamp in nanoseconds relative to {@link System#nanoTime()}
-     * @param duration the duration to delay from {@code startNanoTime}
+     * @param duration the delay duration from {@code startNanoTime}; non-positive values do not
+     *     wait
      * @param unit the time unit of {@code duration}
      * @throws InterruptedDelayException if interrupted during the delay or if already in an
      *     interrupted state
@@ -78,7 +96,10 @@ public interface Delayer {
             throws InterruptedDelayException, CanceledDelayException;
 
     /**
-     * Blocks the bound thread until the specified deadline.
+     * Delays the bound thread until the specified deadline.
+     *
+     * <p>A deadline that has passed does not wait, but the implementation still validates the
+     * calling thread and lifecycle state.
      *
      * @param deadline absolute timestamp in nanoseconds relative to {@link System#nanoTime()}
      * @throws InterruptedDelayException if interrupted during the wait or if already in an
@@ -100,9 +121,9 @@ public interface Delayer {
     boolean cancel();
 
     /**
-     * Resets the delayer from a canceled or interrupted state back to idle so it can be reused for
-     * subsequent delays. If reset from the interrupted state, this also clears the bound thread's
-     * interrupt flag; resetting from the canceled state leaves the flag unchanged.
+     * Resets a canceled or interrupted delayer to idle so it can be reused for subsequent delays.
+     * Resetting an interrupted delayer also clears the bound thread's interrupt flag; resetting a
+     * canceled delayer leaves that flag unchanged.
      *
      * @return {@code true} if the delayer was reset; {@code false} otherwise
      * @throws WrongThreadException if called from an unauthorized thread

@@ -18,6 +18,8 @@
  */
 package io.github.nullumie.jdelayer;
 
+import static io.github.nullumie.jdelayer.DelayerUtils.validateThread;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,35 +28,22 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Skeletal implementation providing a thread-safe, per-thread registry foundation for {@link
- * DelayerService} implementations.
+ * Provides a thread-safe, per-thread registry for {@link DelayerService} implementations.
  *
- * <p><b>Registry &amp; Lifecycle Semantics:</b>
+ * <p>Delayers are provisioned lazily when a thread first requests a delay. When a missing delayer
+ * is provisioned, entries belonging to terminated threads are removed and cancellation is
+ * attempted. {@link #cancel(Thread)} and {@link #cancelAll()} keep registered delayers, whereas
+ * {@link #release(Thread)} and {@link #releaseAll()} remove them and attempt cancellation.
  *
- * <ul>
- *   <li><b>Lazy Provisioning:</b> Delayers are created on demand via {@link
- *       #onProvideDelayer(Thread)} the first time a thread invokes a {@code delay} operation.
- *   <li><b>Automatic Expunging:</b> Entries bound to terminated threads ({@link Thread#isAlive()}
- *       returning {@code false}) are automatically removed during new delayer provisioning to
- *       prevent memory leaks, and cancellation is attempted on their delayers.
- *   <li><b>Cancellation vs. Release:</b> Canceling via {@link #cancel(Thread)} or {@link
- *       #cancelAll()} attempts to transition mapped delayers into a canceled state while keeping
- *       them registered. Releasing via {@link #release(Thread)} or {@link #releaseAll()} removes
- *       the delayers from the registry and attempts to cancel them. A delayer already in the
- *       interrupted state remains interrupted.
- *   <li><b>Closure Semantics:</b> Invoking {@link #close()} transitions the service into a terminal
- *       closed state, releasing all tracked delayers and attempting to cancel them. Delayers
- *       already in the interrupted state remain interrupted. Any subsequent operations (other than
- *       {@link #isClosed()} and repeated {@link #close()} calls) throw {@link
- *       IllegalStateException}.
- * </ul>
+ * <p>{@link #close()} is idempotent, releases all registered delayers, and attempts to cancel them.
+ * Once closed, all operations except {@link #isClosed()} and repeated calls to {@link #close()}
+ * throw {@link IllegalStateException}.
  *
  * @see DelayerService
  * @see Delayer
  */
 public abstract class AbstractDelayerService implements DelayerService, AutoCloseable {
 
-    private static final String NULL_THREAD_MSG = "thread must not be null";
     private static final String NULL_DELAYER_MSG = "onProvideDelayer must not return null";
     private static final String SHUTDOWN_MSG = "DelayerService has been closed";
     private static final String NULL_TIME_UNIT_MSG = "TimeUnit must not be null";
@@ -62,7 +51,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     private final Map<Thread, Delayer> delayers = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
-    /** Constructs a new {@code AbstractDelayerService}. */
+    /** Constructs an open service with no registered delayers. */
     protected AbstractDelayerService() {}
 
     @Override
@@ -72,37 +61,43 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     @Override
     public final boolean isDelaying(Thread thread) {
-        Delayer delayer = getDelayer(thread);
+        ensureNotClosed();
+        Thread validatedThread = validateThread(thread);
+        Delayer delayer = getDelayer(validatedThread);
         return delayer != null && delayer.isDelaying();
     }
 
     @Override
     public final boolean isCanceled(Thread thread) {
-        Delayer delayer = getDelayer(thread);
+        ensureNotClosed();
+        Thread validatedThread = validateThread(thread);
+        Delayer delayer = getDelayer(validatedThread);
         return delayer != null && delayer.isCanceled();
     }
 
     @Override
     public final boolean isInterrupted(Thread thread) {
-        Delayer delayer = getDelayer(thread);
+        ensureNotClosed();
+        Thread validatedThread = validateThread(thread);
+        Delayer delayer = getDelayer(validatedThread);
         return delayer != null && delayer.isInterrupted();
     }
 
     @Override
     public final boolean hasDelayer(Thread thread) {
         ensureNotClosed();
-        Objects.requireNonNull(thread, NULL_THREAD_MSG);
-        return delayers.containsKey(thread);
+        Thread validatedThread = validateThread(thread);
+        return delayers.containsKey(validatedThread);
     }
 
     @Override
     public final void delay(long startNanoTime, long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
         ensureNotClosed();
-        Objects.requireNonNull(unit, NULL_TIME_UNIT_MSG);
+        TimeUnit validatedUnit = Objects.requireNonNull(unit, NULL_TIME_UNIT_MSG);
         Thread thread = Thread.currentThread();
         Delayer delayer = getOrCreateDelayer(thread);
-        delayer.delay(startNanoTime, duration, unit);
+        delayer.delay(startNanoTime, duration, validatedUnit);
     }
 
     @Override
@@ -115,7 +110,9 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     @Override
     public final boolean cancel(Thread thread) {
-        Delayer delayer = getDelayer(thread);
+        ensureNotClosed();
+        Thread validatedThread = validateThread(thread);
+        Delayer delayer = getDelayer(validatedThread);
         if (delayer == null) return false;
         return delayer.cancel();
     }
@@ -125,7 +122,9 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
         ensureNotClosed();
         boolean anyCanceled = false;
         for (Delayer delayer : delayers.values()) {
-            if (delayer.cancel()) anyCanceled = true;
+            if (delayer.cancel()) {
+                anyCanceled = true;
+            }
         }
         return anyCanceled;
     }
@@ -140,8 +139,8 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     @Override
     public final boolean release(Thread thread) {
         ensureNotClosed();
-        Objects.requireNonNull(thread, NULL_THREAD_MSG);
-        Delayer delayer = delayers.remove(thread);
+        Thread validatedThread = validateThread(thread);
+        Delayer delayer = delayers.remove(validatedThread);
         if (delayer == null) return false;
         delayer.cancel();
         return true;
@@ -160,7 +159,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     }
 
     /**
-     * Retrieves the active delayer for the target thread.
+     * Returns the delayer currently registered for the specified thread, if any.
      *
      * @param thread the target thread
      * @return the mapped {@link Delayer}, or {@code null} if none exists
@@ -169,18 +168,22 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
      */
     protected final @Nullable Delayer getDelayer(Thread thread) {
         ensureNotClosed();
-        Objects.requireNonNull(thread, NULL_THREAD_MSG);
-        return delayers.get(thread);
+        Thread validatedThread = validateThread(thread);
+        return delayers.get(validatedThread);
     }
 
     /**
-     * Provisions a new delayer instance for an unmapped thread.
+     * Creates a delayer for a thread that does not currently have one registered.
      *
-     * <p><b>Implementation Requirements:</b> This method is invoked within a map computation step;
-     * implementations must not invoke registry-mutating methods on this service reentrantly.
+     * <p>This method runs on the thread requesting the delay as part of a concurrent-map
+     * computation. Keep the implementation short because concurrent map updates may be delayed
+     * while it runs.
      *
-     * @param thread the requesting thread (never {@code null})
-     * @return a new non-null delayer instance bound to {@code thread}
+     * <p><b>Implementation requirements:</b> The returned delayer must be bound to {@code thread}.
+     * Implementations must not invoke registry-mutating methods on this service from this method.
+     *
+     * @param thread the thread requesting the delay
+     * @return a delayer bound to {@code thread}
      * @throws NullPointerException if the implementation returns {@code null}
      */
     protected abstract Delayer onProvideDelayer(Thread thread);

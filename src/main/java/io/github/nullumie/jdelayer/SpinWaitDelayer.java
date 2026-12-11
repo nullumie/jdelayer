@@ -19,11 +19,11 @@
 package io.github.nullumie.jdelayer;
 
 /**
- * A {@link Delayer} implementation that busy-waits using {@link Thread#onSpinWait()}.
+ * Delays by busy-waiting with {@link Thread#onSpinWait()}.
  *
- * <p><b>Performance Note:</b> Because this implementation never parks or yields the thread, it
- * consumes full CPU core bandwidth for the entire delay duration. It is intended for ultra-short,
- * low-latency delays where OS scheduler wakeup overhead is unacceptable.
+ * <p>This implementation does not park or yield the bound thread, so it can consume a full CPU core
+ * for the delay's duration. It is intended for very short delays where scheduler wakeup overhead is
+ * more costly than CPU usage.
  *
  * @see AbstractDelayer
  * @see Delayer
@@ -31,7 +31,7 @@ package io.github.nullumie.jdelayer;
 public final class SpinWaitDelayer extends AbstractDelayer {
 
     /**
-     * Constructs a new {@code SpinWaitDelayer} bound to the specified thread.
+     * Constructs an idle delayer bound to the specified thread.
      *
      * @param thread the authorized target thread
      * @throws NullPointerException if {@code thread} is {@code null}

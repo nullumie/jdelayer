@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.nullumie.jdelayer.AbstractDelayer;
 import io.github.nullumie.jdelayer.CanceledDelayException;
+import io.github.nullumie.jdelayer.Delayer;
 import io.github.nullumie.jdelayer.InterruptedDelayException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -49,7 +50,7 @@ class AbstractDelayerTest {
 
     private TestDelayer delayer;
 
-    private static class TestDelayer extends AbstractDelayer {
+    private static final class TestDelayer extends AbstractDelayer {
         private LongConsumer onDelayAction;
 
         TestDelayer(Thread thread) {
@@ -141,6 +142,50 @@ class AbstractDelayerTest {
             assertThrows(NullPointerException.class, () -> delayer.delay(100, null));
             assertThrows(
                     NullPointerException.class, () -> delayer.delay(System.nanoTime(), 100, null));
+        }
+
+        @Test
+        @DisplayName("Should validate TimeUnit in the default delay overload")
+        void defaultDelay_nullTimeUnit_throwsNullPointerExceptionBeforeDelegating() {
+            AtomicBoolean delegated = new AtomicBoolean(false);
+            Delayer testDelayer =
+                    new Delayer() {
+                        @Override
+                        public boolean isDelaying() {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean isCanceled() {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean isInterrupted() {
+                            return false;
+                        }
+
+                        @Override
+                        public void delay(long startNanoTime, long duration, TimeUnit unit) {
+                            delegated.set(true);
+                        }
+
+                        @Override
+                        public void delay(long deadline) {}
+
+                        @Override
+                        public boolean cancel() {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean reset() {
+                            return false;
+                        }
+                    };
+
+            assertThrows(NullPointerException.class, () -> testDelayer.delay(10, null));
+            assertFalse(delegated.get());
         }
 
         @Test

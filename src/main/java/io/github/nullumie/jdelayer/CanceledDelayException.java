@@ -21,8 +21,10 @@ package io.github.nullumie.jdelayer;
 import java.io.Serial;
 
 /**
- * Thrown when an active delay is explicitly canceled or when a delay operation is attempted on a
- * {@link Delayer} that is already in a canceled state.
+ * Indicates that a delay was canceled or was attempted while its {@link Delayer} was canceled.
+ *
+ * <p>Cancellation does not set the bound thread's interrupt status. The canceled state remains in
+ * effect until the delayer is reset.
  *
  * @see Delayer#cancel()
  * @see DelayerService#cancel(Thread)

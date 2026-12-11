@@ -21,8 +21,11 @@ package io.github.nullumie.jdelayer;
 import java.io.Serial;
 
 /**
- * Thrown when the bound thread is interrupted before or during a delay execution, or when a delay
- * operation is attempted on a {@link Delayer} that is already in an interrupted state.
+ * Indicates that the bound thread was interrupted or that its {@link Delayer} was already in an
+ * interrupted state.
+ *
+ * <p>When a delay detects an external interrupt, it preserves the bound thread's interrupt status.
+ * The interrupted state remains in effect until the delayer is reset.
  *
  * @see Delayer#isInterrupted()
  * @see Delayer#reset()

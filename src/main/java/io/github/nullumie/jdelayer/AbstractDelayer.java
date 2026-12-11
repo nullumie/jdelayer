@@ -18,33 +18,24 @@
  */
 package io.github.nullumie.jdelayer;
 
+import static io.github.nullumie.jdelayer.DelayerUtils.validateThread;
+
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * Skeletal implementation providing thread-confinement and lifecycle state management for {@link
- * Delayer} implementations.
+ * Provides thread confinement and lifecycle state management for {@link Delayer} implementations.
  *
- * <p><b>State &amp; Lifecycle Semantics:</b>
+ * <p>Calls to {@link #delay(long, TimeUnit)} and {@link #reset()} must be made by the thread to
+ * which this delayer is bound. State queries and {@link #cancel()} are safe from any thread.
+ * Cancellation wakes an active delay without interrupting the bound thread.
  *
- * <ul>
- *   <li><b>Thread Confinement:</b> Execution methods ({@code delay} and {@code reset}) must be
- *       invoked exclusively on the bound thread; unauthorized access throws {@link
- *       WrongThreadException}.
- *   <li><b>Sticky Terminal States:</b> Both {@link #cancel()} and external thread interruption
- *       place this delayer into a sticky canceled or interrupted state (observable via {@link
- *       #isCanceled()} and {@link #isInterrupted()}). Any subsequent {@code delay} calls will
- *       immediately throw {@link CanceledDelayException} or {@link InterruptedDelayException} until
- *       {@link #reset()} is called on the bound thread.
- *   <li><b>Non-Interrupting Cancellation:</b> Cancellation wakes the bound thread via {@link
- *       LockSupport#unpark(Thread)} rather than thread interruption, leaving the thread's interrupt
- *       status untouched.
- *   <li><b>Interrupt Preservation:</b> External interrupts are preserved on the bound thread when
- *       {@code delay} exits with {@link InterruptedDelayException} and are only cleared if {@link
- *       #reset()} is explicitly invoked while interrupted.
- * </ul>
+ * <p>Canceled and interrupted states remain in effect until {@link #reset()} is called on the bound
+ * thread. A delay attempted in either state throws {@link CanceledDelayException} or {@link
+ * InterruptedDelayException}, respectively. When a delay detects an external interrupt, the bound
+ * thread's interrupt status remains set; resetting an interrupted delayer clears it.
  *
  * @see Delayer
  */
@@ -60,20 +51,19 @@ public abstract class AbstractDelayer implements Delayer {
     private static final String INTERRUPT_MSG = "thread interrupted during delay";
     private static final String CANCELLED_MSG = "delay execution was explicitly cancelled";
     private static final String NULL_UNIT_MSG = "unit must not be null";
-    private static final String NULL_THREAD_MSG = "thread must not be null";
     private static final String REENTRANT_DELAY_MSG = "re-entrant delay calls are not allowed";
 
     private final Thread thread;
     private final AtomicReference<State> state = new AtomicReference<>(State.IDLE);
 
     /**
-     * Constructs a new {@code AbstractDelayer} bound to the specified thread.
+     * Constructs an idle delayer bound to the specified thread.
      *
      * @param thread the authorized target thread
      * @throws NullPointerException if {@code thread} is {@code null}
      */
     public AbstractDelayer(Thread thread) {
-        this.thread = Objects.requireNonNull(thread, NULL_THREAD_MSG);
+        this.thread = validateThread(thread);
     }
 
     @Override
@@ -97,11 +87,11 @@ public abstract class AbstractDelayer implements Delayer {
     public final void delay(long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
         ensureOnThread();
-        Objects.requireNonNull(unit, NULL_UNIT_MSG);
+        TimeUnit validatedUnit = Objects.requireNonNull(unit, NULL_UNIT_MSG);
         enterDelayState();
         try {
             if (duration <= 0) return;
-            delayFrom(System.nanoTime(), duration, unit);
+            delayFrom(System.nanoTime(), duration, validatedUnit);
         } finally {
             exitDelayState();
         }
@@ -111,11 +101,11 @@ public abstract class AbstractDelayer implements Delayer {
     public final void delay(long startNanoTime, long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {
         ensureOnThread();
-        Objects.requireNonNull(unit, NULL_UNIT_MSG);
+        TimeUnit validatedUnit = Objects.requireNonNull(unit, NULL_UNIT_MSG);
         enterDelayState();
         try {
             if (duration <= 0) return;
-            delayFrom(startNanoTime, duration, unit);
+            delayFrom(startNanoTime, duration, validatedUnit);
         } finally {
             exitDelayState();
         }
@@ -171,13 +161,15 @@ public abstract class AbstractDelayer implements Delayer {
     }
 
     /**
-     * Performs a single delay step toward the target deadline.
+     * Performs one delay step toward the target deadline.
      *
-     * <p><b>Implementation Requirements:</b> Implementations may wake up early due to spurious
-     * wakeups, cancellation ({@link LockSupport#unpark(Thread)}), or thread interruption. If an
-     * implementation catches {@link InterruptedException} internally, it <b>must</b> restore the
-     * current thread's interrupt status via {@code Thread.currentThread().interrupt()} before
-     * returning so external interrupts are not lost.
+     * <p>This method is called by the bound thread during {@link #delay(long)} without an internal
+     * lock held. It may return before the deadline because of a spurious wakeup, cancellation, or
+     * interruption; the enclosing delay operation checks the state and continues waiting as needed.
+     *
+     * <p><b>Implementation requirements:</b> If an implementation catches {@link
+     * InterruptedException}, it must restore the bound thread's interrupt status before returning.
+     * Implementations must not re-enter a {@code delay} method on this delayer.
      *
      * @param deadline absolute timestamp in nanoseconds relative to {@link System#nanoTime()}
      */
@@ -199,9 +191,15 @@ public abstract class AbstractDelayer implements Delayer {
     private void enterDelayState() throws CanceledDelayException, InterruptedDelayException {
         while (true) {
             State current = state.get();
-            if (current == State.DELAYING) throw new IllegalStateException(REENTRANT_DELAY_MSG);
-            if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
-            if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
+            if (current == State.DELAYING) {
+                throw new IllegalStateException(REENTRANT_DELAY_MSG);
+            }
+            if (current == State.CANCELED) {
+                throw new CanceledDelayException(CANCELLED_MSG);
+            }
+            if (current == State.INTERRUPTED) {
+                throw new InterruptedDelayException(INTERRUPT_MSG);
+            }
             if (thread.isInterrupted()) {
                 state.compareAndSet(State.IDLE, State.INTERRUPTED);
                 throw new InterruptedDelayException(INTERRUPT_MSG);
@@ -215,8 +213,12 @@ public abstract class AbstractDelayer implements Delayer {
     private void exitDelayState() throws InterruptedDelayException, CanceledDelayException {
         while (true) {
             State current = state.get();
-            if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
-            if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
+            if (current == State.CANCELED) {
+                throw new CanceledDelayException(CANCELLED_MSG);
+            }
+            if (current == State.INTERRUPTED) {
+                throw new InterruptedDelayException(INTERRUPT_MSG);
+            }
             if (thread.isInterrupted()) {
                 if (state.compareAndSet(State.DELAYING, State.INTERRUPTED)) {
                     throw new InterruptedDelayException(INTERRUPT_MSG);
@@ -229,8 +231,12 @@ public abstract class AbstractDelayer implements Delayer {
 
     private void checkState() throws InterruptedDelayException, CanceledDelayException {
         State current = state.get();
-        if (current == State.CANCELED) throw new CanceledDelayException(CANCELLED_MSG);
-        if (current == State.INTERRUPTED) throw new InterruptedDelayException(INTERRUPT_MSG);
+        if (current == State.CANCELED) {
+            throw new CanceledDelayException(CANCELLED_MSG);
+        }
+        if (current == State.INTERRUPTED) {
+            throw new InterruptedDelayException(INTERRUPT_MSG);
+        }
         if (thread.isInterrupted()) {
             state.compareAndSet(State.DELAYING, State.INTERRUPTED);
             throw new InterruptedDelayException(INTERRUPT_MSG);

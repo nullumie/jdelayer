@@ -1,6 +1,7 @@
 # JDelayer
 
-> JDelayer provides high-precision, cancelable thread delays through thread-bound delayers and per-thread services. Callers can choose parking, busy-waiting, or adaptive park-and-spin behavior.
+> JDelayer provides high-precision, cancelable thread delays through thread-bound delayers and per-thread services. Callers can choose parking, busy-waiting, or adaptive park-and-spin behavior.<br>
+> **Agent Instruction:** LLM-facing API reference for JDelayer. Use the [API Package Index](docs/llm/index.txt) to locate packages and read only the package reference files needed; avoid inspecting library source or bytecode unless debugging internals.
 
 ## Installation & Requirements
 

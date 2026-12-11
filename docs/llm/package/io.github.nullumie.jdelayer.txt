@@ -40,16 +40,18 @@ Construct absolute deadlines using `System.nanoTime()` and a `TimeUnit` conversi
 
 ## `Delayer`
 
-`Delayer` defines a synchronous delay bound to one thread. Its methods are:
+`Delayer` defines a synchronous delay bound to one thread. Implementations bind delay and reset
+operations to that thread; state queries and cancellation may be called from other threads. Its
+methods are:
 
-* `boolean isDelaying()`, `boolean isCanceled()`, and `boolean isInterrupted()` — for `AbstractDelayer` implementations, lock-free state queries callable from any thread.
+* `boolean isDelaying()`, `boolean isCanceled()`, and `boolean isInterrupted()` — for `AbstractDelayer` implementations, lock-free state queries callable from any thread. `isInterrupted()` observes the bound thread's interrupt flag unless the delayer is canceled; a sticky interrupted state remains true until reset.
 * `default void delay(long duration, TimeUnit unit) throws InterruptedDelayException, CanceledDelayException` — delay from the current `System.nanoTime()` value.
 * `void delay(long startNanoTime, long duration, TimeUnit unit) throws InterruptedDelayException, CanceledDelayException` — delay relative to a monotonic start timestamp.
 * `void delay(long deadline) throws InterruptedDelayException, CanceledDelayException` — delay until an absolute monotonic deadline.
 * `boolean cancel()` — for `AbstractDelayer` implementations, lock-free and callable from any thread.
 * `boolean reset()` — callable only on the bound thread.
 
-* For `AbstractDelayer` implementations, `delay(...)` throws `InterruptedDelayException` or `CanceledDelayException` when the delayer is in the corresponding terminal state, or transitions to it during the delay. A `null` `TimeUnit` throws `NullPointerException` after the thread check.
+* For `AbstractDelayer` implementations, `delay(...)` validates thread ownership and terminal state even when the duration is non-positive or the deadline has passed. It throws `InterruptedDelayException` or `CanceledDelayException` when the delayer is in the corresponding terminal state, or transitions to it during the delay. A `null` `TimeUnit` throws `NullPointerException` after the thread check.
 * Calling `delay(...)` re-entrantly while another delay is active throws `IllegalStateException`.
 * Calling a thread-confined method from another thread throws the JDK's `WrongThreadException`.
 * `cancel()` returns `true` only when it transitions to canceled; it returns `false` if already in a canceled or interrupted state. It unparks an active wait without interrupting the bound thread.
@@ -73,9 +75,9 @@ Thread arguments must be non-null. Dead-thread entries are expunged and their de
 
 ## `AbstractDelayer`
 
-`AbstractDelayer` is the public abstract base for thread-confined implementations of `Delayer`. Its public constructor is `AbstractDelayer(Thread thread)`; it throws `NullPointerException` if the thread is null. It implements the `Delayer` methods as `final`; delay and reset calls must run on the constructor's bound thread.
+`AbstractDelayer` is the public abstract base for thread-confined implementations of `Delayer`. Its public constructor is `AbstractDelayer(Thread thread)`; it throws `NullPointerException` if the thread is null and initializes the delayer in the idle state. It implements the `Delayer` methods as `final`; delay and reset calls must run on the constructor's bound thread, while state queries and cancellation are safe from any thread.
 
-Subclasses implement `protected abstract void onDelay(long deadline)`, where `deadline` is an absolute `System.nanoTime()`-based timestamp. The base repeats this hook until the deadline is reached and checks for cancellation or interruption between calls. If the hook catches `InterruptedException`, it must restore the current thread's interrupt flag before returning.
+Subclasses implement `protected abstract void onDelay(long deadline)`, where `deadline` is an absolute `System.nanoTime()`-based timestamp. The hook runs on the bound thread without an internal lock; the base repeats it until the deadline is reached and checks for cancellation or interruption between calls. Implementations must not re-enter `delay(...)`. If the hook catches `InterruptedException`, it must restore the bound thread's interrupt flag before returning.
 
 ## Built-In Delayers
 
@@ -101,9 +103,9 @@ Subclasses implement `protected abstract void onDelay(long deadline)`, where `de
 
 ## `AbstractDelayerService`
 
-`AbstractDelayerService` is the public abstract base for thread-safe `DelayerService` implementations. Its protected constructor is `protected AbstractDelayerService()`; its implementations of the interface's abstract operations are final. It inherits the interface's default `delay(long, TimeUnit)` and `release()` methods.
+`AbstractDelayerService` is the public abstract base for thread-safe `DelayerService` implementations. Its protected constructor is `protected AbstractDelayerService()` and creates an open service with no registered delayers; its implementations of the interface's abstract operations are final. It inherits the interface's default `delay(long, TimeUnit)` and `release()` methods.
 
-* **Provisioning hook:** `protected abstract Delayer onProvideDelayer(Thread thread)` must return a non-null delayer bound to `thread`; a null result causes `NullPointerException`. It runs inside a map computation, so implementations must not call registry-mutating methods on the service from the hook.
+* **Provisioning hook:** `protected abstract Delayer onProvideDelayer(Thread thread)` runs on the requesting thread inside a concurrent-map computation. It must return a non-null delayer bound to `thread`; a null result causes `NullPointerException`. Keep it short and do not call registry-mutating methods on the service from the hook.
 * **Registry lookup:** `protected final @Nullable Delayer getDelayer(Thread thread)` returns the registered delayer or null without provisioning one. A null thread throws `NullPointerException`; a closed service throws `IllegalStateException`.
 
 ## Built-In Services

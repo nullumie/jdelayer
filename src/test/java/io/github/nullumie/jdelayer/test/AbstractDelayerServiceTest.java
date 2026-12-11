@@ -45,7 +45,7 @@ class AbstractDelayerServiceTest {
 
     private TestDelayerService service;
 
-    private static class StubDelayer extends AbstractDelayer {
+    private static final class StubDelayer extends AbstractDelayer {
         private volatile Runnable onStep;
 
         StubDelayer(Thread thread) {
@@ -67,7 +67,7 @@ class AbstractDelayerServiceTest {
         }
     }
 
-    private static class TestDelayerService extends AbstractDelayerService {
+    private static final class TestDelayerService extends AbstractDelayerService {
         private final AtomicInteger providedCount = new AtomicInteger();
         private volatile Consumer<StubDelayer> configurer;
 
