@@ -20,14 +20,15 @@ Use this guide alongside the active build-tool reference loaded in `SKILL.md` wh
 ### A. `<entry_file>` (Root Entry Point)
 Concise dependency and routing guide. **Do not include detailed Java code examples.**
 
-* **Summary Blockquote:** Populate `>` with the build-file description if present; otherwise write a concise 1–2 sentence summary verified from the codebase.
+* **Summary & Agent Instruction Blockquote:** Populate the first blockquote line with the build-file description if present (or a concise 1–2 sentence summary verified from the codebase), followed immediately by `> **Agent Instruction:** ...` declaring the file as an LLM-facing API reference and routing agents to `<index_file>`.
 * **Single-Module Layout (1 Published Artifact):** Fold `Artifact ID` and `Runtime Dependencies` directly into `Installation & Requirements`.
 * **Multi-Module Layout (2+ Published Artifacts):** Replace single `Artifact ID` / `Runtime Dependencies` lines with a `Published Modules` table (`Artifact ID | Description | Runtime Dependencies`) using published module metadata (`description`, `name`, `groupId`, `artifactId`, `version`, `license`) and include BOM dependency management if a BOM exists. If a published module overrides the root `groupId`, `version`, or `license`, display its full `groupId:artifactId:version` coordinate (and module license) in the `Published Modules` table.
 
 ````markdown
 # <Library Name>
 
-> <1-2 sentence summary from build file or verified from the codebase.>
+> <1-2 sentence summary from build file or verified from the codebase.>  
+> **Agent Instruction:** LLM-facing API reference for `<Library Name>`. Use [API Package Index](<relative-path-to-index_file>) to locate packages and read only the `<package>.txt` files needed; avoid inspecting library source or bytecode unless debugging internals.
 
 ## Installation & Requirements
 * **Root Package:** `<common_base_package>` *(compute the longest common package prefix across all exported public packages in `src/main/java` / `<module>/src/main/java`; omit this bullet if packages share no common prefix)*
@@ -62,7 +63,7 @@ implementation '<groupId>:<artifactId>:<version>'
 
 ## Documentation
 * [API Package Index](<relative-path-to-index_file>): Complete map of public packages and exported types.
-* [README](<relative-path-to-README.md>): Human-oriented overview and quickstart. *(include only if `README.md` exists at the repository root)*
+* [README](<relative-path-to-README.md>): Human-oriented overview and quickstart. *(include if `README.md` exists at the repository root or is being generated alongside `<entry_file>` via [README Guide](readme.md))*
 ````
 
 ### B. `<index_file>` (Package Index)
