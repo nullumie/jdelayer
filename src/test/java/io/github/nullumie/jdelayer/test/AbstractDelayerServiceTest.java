@@ -287,6 +287,197 @@ class AbstractDelayerServiceTest {
     @Nested
     @DisplayName("Bulk Operations & Release Semantics")
     class BulkOperationsTests {
+        @Test
+        @DisplayName("Should release a delayer while it is being provisioned")
+        void release_whenDelayerIsBeingProvisioned_preventsRegistration() throws Exception {
+            CountDownLatch provisioning = new CountDownLatch(1);
+            CountDownLatch allowProvisioningToFinish = new CountDownLatch(1);
+            CountDownLatch enteredDelay = new CountDownLatch(1);
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            service.setConfigurer(
+                    delayer -> {
+                        delayer.setOnStep(enteredDelay::countDown);
+                        provisioning.countDown();
+                        try {
+                            allowProvisioningToFinish.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(e);
+                        }
+                    });
+            Thread worker =
+                    new Thread(
+                            () -> {
+                                try {
+                                    service.delay(System.nanoTime(), 10, TimeUnit.SECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+            worker.start();
+            boolean released = false;
+            try {
+                assertTrue(provisioning.await(2, TimeUnit.SECONDS));
+                released = service.release(worker);
+            } finally {
+                allowProvisioningToFinish.countDown();
+                if (!released && enteredDelay.await(2, TimeUnit.SECONDS)) {
+                    service.cancel(worker);
+                }
+            }
+            worker.join(2000);
+            assertFalse(worker.isAlive(), "worker should finish after release");
+            assertTrue(released, "release should be accepted during provisioning");
+            assertInstanceOf(CanceledDelayException.class, thrown.get());
+            assertFalse(service.hasDelayer(worker), "released delayer should not be registered");
+        }
+
+        @Test
+        @DisplayName("Should prevent registration when releaseAll runs during provisioning")
+        void releaseAll_whenDelayerIsBeingProvisioned_preventsRegistration() throws Exception {
+            CountDownLatch provisioning = new CountDownLatch(1);
+            CountDownLatch allowProvisioningToFinish = new CountDownLatch(1);
+            CountDownLatch enteredDelay = new CountDownLatch(1);
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            service.setConfigurer(
+                    delayer -> {
+                        delayer.setOnStep(enteredDelay::countDown);
+                        provisioning.countDown();
+                        try {
+                            allowProvisioningToFinish.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(e);
+                        }
+                    });
+            Thread worker =
+                    new Thread(
+                            () -> {
+                                try {
+                                    service.delay(System.nanoTime(), 10, TimeUnit.SECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+            worker.start();
+            boolean released = false;
+            try {
+                assertTrue(provisioning.await(2, TimeUnit.SECONDS));
+                released = service.releaseAll();
+            } finally {
+                allowProvisioningToFinish.countDown();
+                if (!released && enteredDelay.await(2, TimeUnit.SECONDS)) {
+                    service.cancel(worker);
+                }
+            }
+            worker.join(2000);
+            assertFalse(worker.isAlive(), "worker should finish after releaseAll");
+            assertTrue(released, "releaseAll should cover delayers being provisioned");
+            assertInstanceOf(CanceledDelayException.class, thrown.get());
+            assertFalse(service.hasDelayer(worker), "released delayer should not be registered");
+        }
+
+        @Test
+        @DisplayName("Should cancel a delay while its delayer is being provisioned")
+        void cancel_whenDelayerIsBeingProvisioned_cancelsDelay() throws Exception {
+            CountDownLatch provisioning = new CountDownLatch(1);
+            CountDownLatch allowProvisioningToFinish = new CountDownLatch(1);
+            CountDownLatch enteredDelay = new CountDownLatch(1);
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            service.setConfigurer(
+                    delayer -> {
+                        delayer.setOnStep(
+                                () -> {
+                                    enteredDelay.countDown();
+                                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+                                });
+                        provisioning.countDown();
+                        try {
+                            allowProvisioningToFinish.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(e);
+                        }
+                    });
+
+            Thread worker =
+                    new Thread(
+                            () -> {
+                                try {
+                                    service.delay(System.nanoTime(), 10, TimeUnit.SECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+
+            worker.start();
+            boolean canceled = false;
+            try {
+                assertTrue(provisioning.await(2, TimeUnit.SECONDS));
+                canceled = service.cancel(worker);
+            } finally {
+                allowProvisioningToFinish.countDown();
+                if (!canceled && enteredDelay.await(2, TimeUnit.SECONDS)) {
+                    service.cancel(worker);
+                }
+            }
+            worker.join(2000);
+
+            assertFalse(worker.isAlive(), "worker should finish after cancellation");
+            assertTrue(canceled, "cancellation should be accepted during provisioning");
+            assertInstanceOf(CanceledDelayException.class, thrown.get());
+        }
+
+        @Test
+        @DisplayName("Should cancel a provisioning delayer via cancelAll")
+        void cancelAll_whenDelayerIsBeingProvisioned_cancelsDelay() throws Exception {
+            CountDownLatch provisioning = new CountDownLatch(1);
+            CountDownLatch allowProvisioningToFinish = new CountDownLatch(1);
+            CountDownLatch enteredDelay = new CountDownLatch(1);
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            service.setConfigurer(
+                    delayer -> {
+                        delayer.setOnStep(
+                                () -> {
+                                    enteredDelay.countDown();
+                                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+                                });
+                        provisioning.countDown();
+                        try {
+                            allowProvisioningToFinish.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(e);
+                        }
+                    });
+
+            Thread worker =
+                    new Thread(
+                            () -> {
+                                try {
+                                    service.delay(System.nanoTime(), 10, TimeUnit.SECONDS);
+                                } catch (Throwable t) {
+                                    thrown.set(t);
+                                }
+                            });
+
+            worker.start();
+            boolean canceled = false;
+            try {
+                assertTrue(provisioning.await(2, TimeUnit.SECONDS));
+                canceled = service.cancelAll();
+            } finally {
+                allowProvisioningToFinish.countDown();
+                if (!canceled && enteredDelay.await(2, TimeUnit.SECONDS)) {
+                    service.cancel(worker);
+                }
+            }
+            worker.join(2000);
+
+            assertFalse(worker.isAlive(), "worker should finish after cancellation");
+            assertTrue(canceled, "cancelAll should accept cancellation during provisioning");
+            assertInstanceOf(CanceledDelayException.class, thrown.get());
+        }
 
         @Test
         @DisplayName("Should cancel active delays via cancelAll while keeping delayers registered")

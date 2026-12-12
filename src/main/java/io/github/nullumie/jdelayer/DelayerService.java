@@ -76,13 +76,14 @@ public interface DelayerService extends AutoCloseable {
 
     /**
      * Releases the specified thread, removing its delayer context and attempting to cancel its
-     * delayer. If cancellation succeeds while a delay is in flight, that delay will fail with
-     * {@link CanceledDelayException}; a delayer already in the interrupted state remains
-     * interrupted.
+     * delayer. If the delayer is being provisioned, the request prevents it from being registered
+     * and cancels it when available. If cancellation succeeds while a delay is in flight, that
+     * delay will fail with {@link CanceledDelayException}; a delayer already in the interrupted
+     * state remains interrupted.
      *
      * @param thread the target thread
-     * @return {@code true} if a delayer context was registered for the thread and released; {@code
-     *     false} otherwise
+     * @return {@code true} if a registered context was released or a release request was retained
+     *     during provisioning; {@code false} otherwise
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */
@@ -90,11 +91,12 @@ public interface DelayerService extends AutoCloseable {
 
     /**
      * Releases all threads, attempting to cancel their delayers and clearing all internal contexts.
-     * In-flight delays whose delayers transition to the canceled state will fail with {@link
-     * CanceledDelayException}; delayers already in the interrupted state remain interrupted.
+     * Pending delayers are canceled without being registered. In-flight delays whose delayers
+     * transition to the canceled state will fail with {@link CanceledDelayException}; delayers
+     * already in the interrupted state remain interrupted.
      *
-     * @return {@code true} if at least one delayer context was registered and released; {@code
-     *     false} otherwise
+     * @return {@code true} if at least one registered context was released or a release request was
+     *     retained during provisioning; {@code false} otherwise
      * @throws IllegalStateException if this service is closed
      */
     boolean releaseAll();
@@ -105,8 +107,8 @@ public interface DelayerService extends AutoCloseable {
      * <p><b>Default implementation:</b> Delegates to {@link #release(Thread)} with the calling
      * thread.
      *
-     * @return {@code true} if a delayer context was registered for the calling thread and released;
-     *     {@code false} otherwise
+     * @return {@code true} if a registered context was released or a release request was retained
+     *     during provisioning; {@code false} otherwise
      * @throws IllegalStateException if this service is closed
      * @see #release(Thread)
      */
@@ -174,12 +176,14 @@ public interface DelayerService extends AutoCloseable {
 
     /**
      * Attempts to cancel the delayer associated with the specified thread, waking any active delay
-     * without interrupting its thread if cancellation succeeds. Subsequent delays on a canceled
-     * delayer fail until {@link #reset()} is called.
+     * without interrupting its thread if cancellation succeeds. If the delayer is being
+     * provisioned, the cancellation request is retained and applied when it is registered.
+     * Subsequent delays on a canceled delayer fail until {@link #reset()} is called.
      *
      * @param thread the target thread
-     * @return {@code true} if the delayer for {@code thread} transitioned to canceled; {@code
-     *     false} if no delayer is registered, or it is already canceled or interrupted
+     * @return {@code true} if cancellation was initiated for the delayer or retained during
+     *     provisioning; {@code false} if no delayer is registered or being provisioned, or it is
+     *     already canceled or interrupted
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */
@@ -187,11 +191,12 @@ public interface DelayerService extends AutoCloseable {
 
     /**
      * Attempts to cancel all delayers managed by this service, waking active delays without
-     * interrupting their threads when cancellation succeeds. Subsequent delays on canceled delayers
-     * fail until {@link #reset()} is called on each thread.
+     * interrupting their threads when cancellation succeeds. Cancellation requests for delayers
+     * being provisioned are retained and applied when they are registered. Subsequent delays on
+     * canceled delayers fail until {@link #reset()} is called on each thread.
      *
-     * @return {@code true} if at least one delayer transitioned to canceled; {@code false}
-     *     otherwise
+     * @return {@code true} if at least one delayer transitioned to canceled or a cancellation
+     *     request was retained during provisioning; {@code false} otherwise
      * @throws IllegalStateException if this service is closed
      */
     boolean cancelAll();
@@ -209,7 +214,8 @@ public interface DelayerService extends AutoCloseable {
 
     /**
      * Closes this service, releasing all thread contexts and attempting to cancel their delayers.
-     * In-flight delays whose delayers transition to the canceled state will fail with {@link
+     * Delayers being provisioned are canceled when available and are not registered. In-flight
+     * delays whose delayers transition to the canceled state will fail with {@link
      * CanceledDelayException}; delayers already in the interrupted state remain interrupted.
      * Subsequent operations other than {@link #isClosed()} and {@code close()} throw {@link
      * IllegalStateException}. Repeated calls have no effect.

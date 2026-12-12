@@ -6,7 +6,7 @@ JDelayer is a lightweight Java library for delaying thread execution with park, 
 
 - Delay for a duration or until an absolute deadline based on `System.nanoTime()`.
 - Select parking for lower CPU use, spinning for very short waits, or adaptive park-and-spin behavior.
-- Cancel an active delay without interrupting the target thread.
+- Cancel an active delay or a delayer being provisioned without interrupting the target thread.
 - Reuse delayers after cancellation or interruption by resetting their state.
 - Provision and manage per-thread delayers through a service.
 
@@ -77,9 +77,9 @@ Use a `Delayer` when one thread should own and control an instance. Use a `Delay
 
 ### Cancellation, interruption, and lifecycle
 
-With the built-in implementations, call `Delayer.cancel()` or `DelayerService.cancel(Thread)` from another thread to attempt cancellation without setting the target thread's interrupt flag. Cancellation and interruption are sticky states: subsequent delays fail with `CanceledDelayException` or `InterruptedDelayException` until reset. With a `Delayer`, call `reset()` on its bound thread; with a service, `reset()` resets the calling thread's delayer. Resetting an interrupted delayer clears that thread's interrupt flag.
+With the built-in implementations, call `Delayer.cancel()` or `DelayerService.cancel(Thread)` from another thread to attempt cancellation without setting the target thread's interrupt flag. A service also retains cancellation requests made while a target delayer is being provisioned and applies them when it is registered; `cancelAll()` covers those requests too. Cancellation and interruption are sticky states: subsequent delays fail with `CanceledDelayException` or `InterruptedDelayException` until reset. With a `Delayer`, call `reset()` on its bound thread; with a service, `reset()` resets the calling thread's delayer. Resetting an interrupted delayer clears that thread's interrupt flag.
 
-A service's `release()` removes the calling thread's context; `release(Thread)` can remove a specific thread's context. Closing the service releases its contexts and attempts to cancel their delayers. A closed service cannot be reused.
+A service's `release()` removes the calling thread's context; `release(Thread)` can remove a specific thread's context. If release occurs while a delayer is being provisioned, the service retains the request, cancels the delayer when available, and does not register it. `releaseAll()` and closing the service also cover delayers being provisioned. A closed service cannot be reused.
 
 ## Documentation
 

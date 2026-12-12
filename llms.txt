@@ -37,7 +37,7 @@ implementation 'io.github.nullumie:jdelayer:2.0.0'
 
 ## Choosing an API
 
-The single artifact contains the complete API. Use a `Delayer` implementation when a specific thread owns and invokes its delay operations; use a `DelayerService` when the service should provision and manage a delayer for each calling thread. Choose `StandardParkDelayer` or `StandardParkDelayerService` to minimize CPU use, `SpinWaitDelayer` or `SpinWaitDelayerService` for very short waits when busy-waiting is acceptable, or an adaptive implementation for configurable park-and-spin behavior.
+The single artifact contains the complete API. Use a `Delayer` implementation when a specific thread owns and invokes its delay operations; use a `DelayerService` when the service should provision and manage a delayer for each calling thread. A service retains cancellation requests made while a delayer is being provisioned and applies them after registration; release requests made during provisioning, including through `releaseAll()` or `close()`, cancel the pending delayer when available without registering it. Choose `StandardParkDelayer` or `StandardParkDelayerService` to minimize CPU use, `SpinWaitDelayer` or `SpinWaitDelayerService` for very short waits when busy-waiting is acceptable, or an adaptive implementation for configurable park-and-spin behavior.
 
 ## Documentation
 

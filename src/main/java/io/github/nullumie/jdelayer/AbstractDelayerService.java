@@ -32,23 +32,72 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Delayers are provisioned lazily when a thread first requests a delay. When a missing delayer
  * is provisioned, entries belonging to terminated threads are removed and cancellation is
- * attempted. {@link #cancel(Thread)} and {@link #cancelAll()} keep registered delayers, whereas
- * {@link #release(Thread)} and {@link #releaseAll()} remove them and attempt cancellation.
+ * attempted. Cancellation requests made during provisioning are applied when the delayer is
+ * registered. Release requests made during provisioning cancel the pending delayer without
+ * registering it. {@link #cancel(Thread)} and {@link #cancelAll()} keep registered delayers,
+ * whereas {@link #release(Thread)} and {@link #releaseAll()} remove them and attempt cancellation.
  *
- * <p>{@link #close()} is idempotent, releases all registered delayers, and attempts to cancel them.
- * Once closed, all operations except {@link #isClosed()} and repeated calls to {@link #close()}
- * throw {@link IllegalStateException}.
+ * <p>{@link #close()} is idempotent, releases all registered delayers, prevents pending delayers
+ * from being registered, and attempts to cancel them. Once closed, all operations except {@link
+ * #isClosed()} and repeated calls to {@link #close()} throw {@link IllegalStateException}.
  *
  * @see DelayerService
  * @see Delayer
  */
 public abstract class AbstractDelayerService implements DelayerService, AutoCloseable {
 
+    private static final class PendingDelayer {
+
+        private @Nullable Delayer delayer;
+        private boolean cancellationRequested;
+        private boolean releaseRequested;
+        private boolean registered;
+
+        private synchronized boolean cancel() {
+            if (delayer != null) return delayer.cancel();
+            if (cancellationRequested) return false;
+            cancellationRequested = true;
+            return true;
+        }
+
+        private synchronized boolean release() {
+            if (releaseRequested) return false;
+            releaseRequested = true;
+            if (delayer != null) delayer.cancel();
+            return true;
+        }
+
+        private synchronized void setDelayer(Delayer delayer) {
+            this.delayer = delayer;
+            if (cancellationRequested || releaseRequested) delayer.cancel();
+        }
+
+        private synchronized boolean register() {
+            if (releaseRequested) return false;
+            registered = true;
+            return true;
+        }
+
+        private synchronized boolean isRegistered() {
+            return registered;
+        }
+
+        private synchronized @Nullable Delayer getDelayer() {
+            return registered && !releaseRequested ? delayer : null;
+        }
+
+        private synchronized Delayer getProvisionedDelayer() {
+            if (delayer == null) throw new IllegalStateException(NULL_DELAYER_MSG);
+            return delayer;
+        }
+    }
+
     private static final String NULL_DELAYER_MSG = "onProvideDelayer must not return null";
     private static final String SHUTDOWN_MSG = "DelayerService has been closed";
     private static final String NULL_TIME_UNIT_MSG = "TimeUnit must not be null";
 
-    private final Map<Thread, Delayer> delayers = new ConcurrentHashMap<>();
+    private final Map<Thread, PendingDelayer> delayers = new ConcurrentHashMap<>();
+    private final Map<Thread, PendingDelayer> provisioning = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /** Constructs an open service with no registered delayers. */
@@ -87,7 +136,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     public final boolean hasDelayer(Thread thread) {
         ensureNotClosed();
         Thread validatedThread = validateThread(thread);
-        return delayers.containsKey(validatedThread);
+        return getDelayer(validatedThread) != null;
     }
 
     @Override
@@ -113,16 +162,24 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
         ensureNotClosed();
         Thread validatedThread = validateThread(thread);
         Delayer delayer = getDelayer(validatedThread);
-        if (delayer == null) return false;
-        return delayer.cancel();
+        if (delayer != null) return delayer.cancel();
+        PendingDelayer pending = provisioning.get(validatedThread);
+        if (pending != null) return pending.cancel();
+        delayer = getDelayer(validatedThread);
+        return delayer != null && delayer.cancel();
     }
 
     @Override
     public final boolean cancelAll() {
         ensureNotClosed();
         boolean anyCanceled = false;
-        for (Delayer delayer : delayers.values()) {
-            if (delayer.cancel()) {
+        for (PendingDelayer pendingDelayer : delayers.values()) {
+            if (pendingDelayer.cancel()) {
+                anyCanceled = true;
+            }
+        }
+        for (PendingDelayer pending : provisioning.values()) {
+            if (pending.cancel()) {
                 anyCanceled = true;
             }
         }
@@ -140,9 +197,19 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     public final boolean release(Thread thread) {
         ensureNotClosed();
         Thread validatedThread = validateThread(thread);
-        Delayer delayer = delayers.remove(validatedThread);
-        if (delayer == null) return false;
-        delayer.cancel();
+        PendingDelayer pending = provisioning.get(validatedThread);
+        boolean releasedPending = pending != null && pending.release();
+        PendingDelayer registered = delayers.get(validatedThread);
+        if (pending != null
+                && !pending.isRegistered()
+                && (registered == null
+                        || registered == pending
+                        || registered.getDelayer() == null)) {
+            return releasedPending;
+        }
+        PendingDelayer removed = delayers.remove(validatedThread);
+        if (removed == null) return releasedPending;
+        removed.release();
         return true;
     }
 
@@ -169,7 +236,8 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     protected final @Nullable Delayer getDelayer(Thread thread) {
         ensureNotClosed();
         Thread validatedThread = validateThread(thread);
-        return delayers.get(validatedThread);
+        PendingDelayer pending = delayers.get(validatedThread);
+        return pending == null ? null : pending.getDelayer();
     }
 
     /**
@@ -190,39 +258,59 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     private Delayer getOrCreateDelayer(Thread thread) {
         ensureNotClosed();
-        Delayer delayer = delayers.get(thread);
-        if (delayer == null) {
-            expungeTerminatedThreads();
-            delayer = delayers.computeIfAbsent(thread, this::provisionDelayer);
+        PendingDelayer newPending = new PendingDelayer();
+        PendingDelayer existingPending = provisioning.putIfAbsent(thread, newPending);
+        PendingDelayer pending = existingPending == null ? newPending : existingPending;
+        try {
+            PendingDelayer registered = delayers.get(thread);
+            if (registered == null) {
+                expungeTerminatedThreads();
+                registered =
+                        delayers.computeIfAbsent(
+                                thread, ignored -> provisionDelayer(thread, pending));
+                if (registered == pending && !pending.register()) {
+                    delayers.remove(thread, pending);
+                }
+            }
+            Delayer delayer = registered.getProvisionedDelayer();
+            if (closed.get()) {
+                delayers.remove(thread, registered);
+                registered.release();
+                throw new IllegalStateException(SHUTDOWN_MSG);
+            }
+            return delayer;
+        } finally {
+            provisioning.remove(thread, pending);
         }
-        if (closed.get()) {
-            delayers.remove(thread, delayer);
-            delayer.cancel();
-            throw new IllegalStateException(SHUTDOWN_MSG);
-        }
-        return delayer;
     }
 
-    private Delayer provisionDelayer(Thread thread) {
+    private PendingDelayer provisionDelayer(Thread thread, PendingDelayer pending) {
         ensureNotClosed();
-        return Objects.requireNonNull(onProvideDelayer(thread), NULL_DELAYER_MSG);
+        Delayer delayer = Objects.requireNonNull(onProvideDelayer(thread), NULL_DELAYER_MSG);
+        pending.setDelayer(delayer);
+        return pending;
     }
 
     private void expungeTerminatedThreads() {
         for (Thread registered : delayers.keySet()) {
             if (!registered.isAlive()) {
-                Delayer stale = delayers.remove(registered);
-                if (stale != null) stale.cancel();
+                PendingDelayer stale = delayers.remove(registered);
+                if (stale != null) stale.release();
             }
         }
     }
 
     private boolean releaseAllInternal() {
         boolean releasedAny = false;
+        for (PendingDelayer pending : provisioning.values()) {
+            if (pending.release()) {
+                releasedAny = true;
+            }
+        }
         for (Thread thread : delayers.keySet()) {
-            Delayer delayer = delayers.remove(thread);
-            if (delayer != null) {
-                delayer.cancel();
+            PendingDelayer pending = delayers.remove(thread);
+            if (pending != null) {
+                pending.release();
                 releasedAny = true;
             }
         }
