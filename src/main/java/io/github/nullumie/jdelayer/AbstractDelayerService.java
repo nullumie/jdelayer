@@ -46,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  */
 public abstract class AbstractDelayerService implements DelayerService, AutoCloseable {
 
-    private static final class PendingDelayer {
+    private static final class DelayerEntry {
 
         private @Nullable Delayer delayer;
         private boolean cancellationRequested;
@@ -96,8 +96,8 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     private static final String SHUTDOWN_MSG = "DelayerService has been closed";
     private static final String NULL_TIME_UNIT_MSG = "TimeUnit must not be null";
 
-    private final Map<Thread, PendingDelayer> delayers = new ConcurrentHashMap<>();
-    private final Map<Thread, PendingDelayer> provisioning = new ConcurrentHashMap<>();
+    private final Map<Thread, DelayerEntry> delayers = new ConcurrentHashMap<>();
+    private final Map<Thread, DelayerEntry> provisioning = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /** Constructs an open service with no registered delayers. */
@@ -163,7 +163,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
         Thread validatedThread = validateThread(thread);
         Delayer delayer = getDelayer(validatedThread);
         if (delayer != null) return delayer.cancel();
-        PendingDelayer pending = provisioning.get(validatedThread);
+        DelayerEntry pending = provisioning.get(validatedThread);
         if (pending != null) return pending.cancel();
         delayer = getDelayer(validatedThread);
         return delayer != null && delayer.cancel();
@@ -173,12 +173,12 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     public final boolean cancelAll() {
         ensureNotClosed();
         boolean anyCanceled = false;
-        for (PendingDelayer pendingDelayer : delayers.values()) {
+        for (DelayerEntry pendingDelayer : delayers.values()) {
             if (pendingDelayer.cancel()) {
                 anyCanceled = true;
             }
         }
-        for (PendingDelayer pending : provisioning.values()) {
+        for (DelayerEntry pending : provisioning.values()) {
             if (pending.cancel()) {
                 anyCanceled = true;
             }
@@ -197,9 +197,9 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     public final boolean release(Thread thread) {
         ensureNotClosed();
         Thread validatedThread = validateThread(thread);
-        PendingDelayer pending = provisioning.get(validatedThread);
+        DelayerEntry pending = provisioning.get(validatedThread);
         boolean releasedPending = pending != null && pending.release();
-        PendingDelayer registered = delayers.get(validatedThread);
+        DelayerEntry registered = delayers.get(validatedThread);
         if (pending != null
                 && !pending.isRegistered()
                 && (registered == null
@@ -207,7 +207,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
                         || registered.getDelayer() == null)) {
             return releasedPending;
         }
-        PendingDelayer removed = delayers.remove(validatedThread);
+        DelayerEntry removed = delayers.remove(validatedThread);
         if (removed == null) return releasedPending;
         removed.release();
         return true;
@@ -236,7 +236,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     protected final @Nullable Delayer getDelayer(Thread thread) {
         ensureNotClosed();
         Thread validatedThread = validateThread(thread);
-        PendingDelayer pending = delayers.get(validatedThread);
+        DelayerEntry pending = delayers.get(validatedThread);
         return pending == null ? null : pending.getDelayer();
     }
 
@@ -258,11 +258,11 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     private Delayer getOrCreateDelayer(Thread thread) {
         ensureNotClosed();
-        PendingDelayer newPending = new PendingDelayer();
-        PendingDelayer existingPending = provisioning.putIfAbsent(thread, newPending);
-        PendingDelayer pending = existingPending == null ? newPending : existingPending;
+        DelayerEntry newPending = new DelayerEntry();
+        DelayerEntry existingPending = provisioning.putIfAbsent(thread, newPending);
+        DelayerEntry pending = existingPending == null ? newPending : existingPending;
         try {
-            PendingDelayer registered = delayers.get(thread);
+            DelayerEntry registered = delayers.get(thread);
             if (registered == null) {
                 expungeTerminatedThreads();
                 registered =
@@ -284,7 +284,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
         }
     }
 
-    private PendingDelayer provisionDelayer(Thread thread, PendingDelayer pending) {
+    private DelayerEntry provisionDelayer(Thread thread, DelayerEntry pending) {
         ensureNotClosed();
         Delayer delayer = Objects.requireNonNull(onProvideDelayer(thread), NULL_DELAYER_MSG);
         pending.setDelayer(delayer);
@@ -294,7 +294,7 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
     private void expungeTerminatedThreads() {
         for (Thread registered : delayers.keySet()) {
             if (!registered.isAlive()) {
-                PendingDelayer stale = delayers.remove(registered);
+                DelayerEntry stale = delayers.remove(registered);
                 if (stale != null) stale.release();
             }
         }
@@ -302,13 +302,13 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     private boolean releaseAllInternal() {
         boolean releasedAny = false;
-        for (PendingDelayer pending : provisioning.values()) {
+        for (DelayerEntry pending : provisioning.values()) {
             if (pending.release()) {
                 releasedAny = true;
             }
         }
         for (Thread thread : delayers.keySet()) {
-            PendingDelayer pending = delayers.remove(thread);
+            DelayerEntry pending = delayers.remove(thread);
             if (pending != null) {
                 pending.release();
                 releasedAny = true;
