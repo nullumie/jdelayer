@@ -258,30 +258,32 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
 
     private Delayer getOrCreateDelayer(Thread thread) {
         ensureNotClosed();
-        DelayerEntry newPending = new DelayerEntry();
-        DelayerEntry existingPending = provisioning.putIfAbsent(thread, newPending);
-        DelayerEntry pending = existingPending == null ? newPending : existingPending;
-        try {
-            DelayerEntry registered = delayers.get(thread);
-            if (registered == null) {
-                expungeTerminatedThreads();
-                registered =
-                        delayers.computeIfAbsent(
-                                thread, ignored -> provisionDelayer(thread, pending));
-                if (registered == pending && !pending.register()) {
-                    delayers.remove(thread, pending);
+        DelayerEntry registered = delayers.get(thread);
+        if (registered == null) {
+            DelayerEntry pending =
+                    provisioning.computeIfAbsent(thread, ignored -> new DelayerEntry());
+            try {
+                registered = delayers.get(thread);
+                if (registered == null) {
+                    expungeTerminatedThreads();
+                    registered =
+                            delayers.computeIfAbsent(
+                                    thread, ignored -> provisionDelayer(thread, pending));
+                    if (registered == pending && !pending.register()) {
+                        delayers.remove(thread, pending);
+                    }
                 }
+            } finally {
+                provisioning.remove(thread, pending);
             }
-            Delayer delayer = registered.getProvisionedDelayer();
-            if (closed.get()) {
-                delayers.remove(thread, registered);
-                registered.release();
-                throw new IllegalStateException(SHUTDOWN_MSG);
-            }
-            return delayer;
-        } finally {
-            provisioning.remove(thread, pending);
         }
+        Delayer delayer = registered.getProvisionedDelayer();
+        if (closed.get()) {
+            delayers.remove(thread, registered);
+            registered.release();
+            throw new IllegalStateException(SHUTDOWN_MSG);
+        }
+        return delayer;
     }
 
     private DelayerEntry provisionDelayer(Thread thread, DelayerEntry pending) {
