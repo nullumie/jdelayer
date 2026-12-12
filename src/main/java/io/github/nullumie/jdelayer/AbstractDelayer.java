@@ -83,6 +83,21 @@ public abstract class AbstractDelayer implements Delayer {
                 || (current != State.CANCELED && thread.isInterrupted());
     }
 
+    /**
+     * Delays the bound thread for the specified duration starting from the current time.
+     *
+     * <p>Validates thread ownership before validating {@code unit}. A non-positive duration does
+     * not wait, but the call still validates the delayer's lifecycle state.
+     *
+     * @param duration the delay duration; non-positive values do not wait
+     * @param unit the time unit of {@code duration}
+     * @throws InterruptedDelayException if interrupted during the delay or if already in an
+     *     interrupted state
+     * @throws CanceledDelayException if canceled during the delay or if already in a canceled state
+     * @throws WrongThreadException if called from an unauthorized thread
+     * @throws IllegalStateException if invoked re-entrant while a delay is already in progress
+     * @throws NullPointerException if {@code unit} is {@code null}
+     */
     @Override
     public final void delay(long duration, TimeUnit unit)
             throws InterruptedDelayException, CanceledDelayException {

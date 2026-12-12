@@ -25,12 +25,12 @@ import java.util.concurrent.locks.LockSupport;
 /**
  * Provides high-precision delays using an adaptive hybrid park/spin-wait algorithm.
  *
- * <p>To balance CPU efficiency with sub-millisecond timing accuracy, this implementation parks the
- * bound thread via {@link LockSupport#parkNanos(long)} for the bulk of the delay duration while
- * reserving a dynamic spin-wait tail ({@link Thread#onSpinWait()}) to absorb operating system
- * scheduler wakeup jitter. The spin window starts at {@code minSpinWindow} and is calibrated within
- * {@code [minSpinWindow, maxSpinWindow]} using an asymmetric exponential moving average of bounded
- * park overshoot. Delay and reset operations must run on the bound thread; cancellation and state
+ * <p>To balance CPU efficiency with timing precision, this implementation parks the bound thread
+ * via {@link LockSupport#parkNanos(long)} for the bulk of the delay duration while reserving a
+ * dynamic spin-wait tail ({@link Thread#onSpinWait()}) to absorb operating system scheduler wakeup
+ * jitter. The spin window starts at {@code minSpinWindow} and is calibrated within {@code
+ * [minSpinWindow, maxSpinWindow]} using an asymmetric exponential moving average of bounded park
+ * overshoot. Delay and reset operations must run on the bound thread; cancellation and state
  * queries may be called from any thread.
  *
  * @see AbstractDelayer
@@ -139,6 +139,11 @@ public final class AdaptiveDelayer extends AbstractDelayer {
         return spinWindow;
     }
 
+    /**
+     * Returns a string representation containing the calibration settings and current spin window.
+     *
+     * @return the string representation
+     */
     @Override
     public String toString() {
         return "AdaptiveDelayer["

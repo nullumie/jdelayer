@@ -35,30 +35,34 @@ public interface DelayerService extends AutoCloseable {
     boolean isClosed();
 
     /**
-     * Returns whether the specified thread is currently executing a delay.
+     * Returns whether the registered delayer for the specified thread is currently executing a
+     * delay.
      *
      * @param thread the target thread
-     * @return {@code true} if delaying; {@code false} otherwise
+     * @return {@code true} if its registered delayer is delaying; {@code false} if no delayer is
+     *     registered or it is not delaying
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */
     boolean isDelaying(Thread thread);
 
     /**
-     * Returns whether the specified thread's delayer is in its canceled state.
+     * Returns whether the registered delayer for the specified thread is in its canceled state.
      *
      * @param thread the target thread
-     * @return {@code true} if canceled; {@code false} otherwise
+     * @return {@code true} if its registered delayer is canceled; {@code false} if no delayer is
+     *     registered or it is not canceled
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */
     boolean isCanceled(Thread thread);
 
     /**
-     * Returns whether the specified thread's delayer or thread is interrupted.
+     * Returns whether the registered delayer for the specified thread reports an interrupted state.
      *
      * @param thread the target thread
-     * @return {@code true} if interrupted; {@code false} otherwise
+     * @return {@code true} if its registered delayer reports interruption; {@code false} if no
+     *     delayer is registered or it does not report interruption
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */

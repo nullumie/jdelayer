@@ -44,10 +44,12 @@ public interface Delayer {
     boolean isCanceled();
 
     /**
-     * Returns whether this delayer or its bound thread is interrupted.
+     * Returns whether this delayer is interrupted or its bound thread is interrupted while the
+     * delayer is not canceled.
      *
-     * @return {@code true} if interrupted and the delayer is not canceled; {@code false} otherwise.
-     *     A sticky interrupted state remains {@code true} until {@link #reset()} is called.
+     * @return {@code true} if this delayer is in its sticky interrupted state, or its bound thread
+     *     is interrupted while the delayer is not canceled; {@code false} otherwise. A sticky
+     *     interrupted state remains {@code true} until {@link #reset()} is called.
      */
     boolean isInterrupted();
 

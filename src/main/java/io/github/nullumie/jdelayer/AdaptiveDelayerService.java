@@ -131,6 +131,11 @@ public final class AdaptiveDelayerService extends AbstractDelayerService {
         return 0;
     }
 
+    /**
+     * Returns a string representation containing the shared calibration settings.
+     *
+     * @return the string representation
+     */
     @Override
     public String toString() {
         return "AdaptiveDelayerService["
