@@ -36,7 +36,7 @@ Use the Maven Wrapper (`./mvnw` on Unix/macOS; `.\mvnw.cmd` on Windows PowerShel
 ## Skills
 
 - **`java-llm-code` (`.agents/skills/java-llm-code/SKILL.md`):** Use for all production Java code (`src/main/java`, `module-info.java` via `references/style-and-conventions.md`) and JUnit Jupiter tests (`src/test/java` via `references/junit-tests.md`).
-- **`java-llm-docs` (`.agents/skills/java-llm-docs/SKILL.md`):** Use for LLM docs (`llms.txt`, `docs/llm/**`), Javadocs (`/** ... */`, `package-info.java`), `README.md`, `.agents/settings.json` (`"java-llm-docs"`), dependency `-sources.jar` / LLM-doc lookups, and git commit messages (`references/commits.md`).
+- **`java-llm-docs` (`.agents/skills/java-llm-docs/SKILL.md`):** Use for LLM docs (`llms.txt`, `docs/llm/**`), Javadocs (`/** ... */`, `package-info.java`), `README.md`, `.agents/settings.json` (`"java-llm-docs"`), git commit messages (`references/commits.md`), and **first-step** third-party dependency lookups (always check `.agents/settings.json` -> `"java-llm-docs.dependencies"` by `"name"` or package prefix and read its `entry_file`—including sibling repo paths—before inspecting `-sources.jar` caches).
 
 ## Definition of done
 

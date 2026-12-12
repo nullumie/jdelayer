@@ -28,10 +28,11 @@ Before writing, refactoring, or reviewing any `.java` file, inspect the reposito
    * **If absent:** Format code cleanly matching surrounding files without invoking Spotless.
 5. **Read-Only `.agents/settings.json` & External Dependency Lookup:**
    * Never create or modify `.agents/settings.json` from this skill.
-   * When calling non-JDK third-party Java libraries (`java.*` / `javax.*` excluded):
-     * Check `.agents/settings.json` -> `"java-llm-docs.dependencies"` using longest-prefix matching on the library's package.
-     * **If listed and `entry_file` exists on disk:** Delegate to the **Reader** workflow in `.agents/skills/java-llm-docs/SKILL.md` to read its LLM docs.
-     * **If unlisted or `entry_file` is missing:** Read the library's `-sources.jar` directly from the local Maven (`~/.m2/repository/...`) or Gradle (`~/.gradle/caches/modules-2/files-2.1/...`) cache (e.g., `unzip -p <sources-jar> <package/path/ClassName.java>`), or fall back to bytecode (`javap -cp <binary-jar> <fqcn>`) if `-sources.jar` is unavailable—never extract archives into the workspace.
+   * **Mandatory First Step:** Whenever writing, refactoring, reviewing, or auditing code that references non-JDK third-party Java libraries (`java.*` / `javax.*` excluded), check `.agents/settings.json` -> `"java-llm-docs.dependencies"` **before** searching `~/.m2` or `~/.gradle` caches:
+     * Match by **library `"name"`** (case-insensitive) mentioned in the prompt **or** by **longest-prefix matching** on the imported package(s) in the target `.java` file(s).
+     * Resolve `"entry_file"` relative to the repository root (note that it may point to a path outside the repository root, such as a sibling directory).
+     * **If listed and `"entry_file"` is readable on disk:** Delegate to the **Reader** workflow in `.agents/skills/java-llm-docs/SKILL.md` first to read its LLM documentation and package docs.
+     * **Fallback to `-sources.jar` / bytecode:** Only read the library's `-sources.jar` from `~/.m2/repository/...` or `~/.gradle/caches/modules-2/files-2.1/...` (via `unzip -p <sources-jar> <package/path/ClassName.java>`, never extracting into the workspace) or `javap -cp <binary-jar> <fqcn>` if the dependency is unlisted, `"entry_file"` is missing or unreadable, or the LLM docs lack a specific implementation detail needed for the task.
 
 ## 2. Role Routing & Execution Rules
 
@@ -39,6 +40,6 @@ Load **only** the reference file(s) needed for the user's request:
 * **Production Code (`src/main/java` / `module-info.java`):** Read [Style and Conventions](references/style-and-conventions.md). Read sibling classes in the target package (`package-info.java`, existing interfaces/abstract bases, shared `*Utils` helpers, and custom exceptions) before editing so naming, static imports, package visibility, and design patterns stay consistent.
 * **Unit Tests (`src/test/java`):** Read [JUnit Jupiter Test Guide](references/junit-tests.md) (and [Style and Conventions](references/style-and-conventions.md) for general Java formatting/modifier alignment).
 * **Combined Feature + Tests:** Implement and compile `src/main/java` first via [Style and Conventions](references/style-and-conventions.md), then write/update and run tests via [JUnit Jupiter Test Guide](references/junit-tests.md).
-* **Read-Only Review vs. Edit Mode:** If the user asks to *review*, *check*, or *audit* code or tests without requesting edits, report findings without modifying files; otherwise apply changes, run Spotless (if `<uses_spotless>` is true), and verify compilation/tests (`mvn test-compile` / `mvn test` or `./gradlew testClasses` / `./gradlew test`).
+* **Read-Only Review vs. Edit Mode:** If the user asks to *review*, *check*, or *audit* code or tests without requesting edits, follow **Section 1** (including Step 1.5 dependency doc lookups) and report findings without modifying files; otherwise apply changes, run Spotless (if `<uses_spotless>` is true), and verify compilation/tests (`mvn test-compile` / `mvn test` or `./gradlew testClasses` / `./gradlew test`).
 * **Build & Test Failure Recovery:** If compilation, Spotless verification, or test execution fails, inspect the exact compiler or test failure output and fix the root cause in code or test setup—never weaken assertions, delete failing tests, or suppress compiler warnings to make a build pass.
 * **Post-Change Handoff:** Do **not** edit `llms.txt`, `docs/llm/**`, `README.md`, or Javadocs unless requested—hand off to `java-llm-docs` when documentation needs updating.
