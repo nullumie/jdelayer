@@ -36,7 +36,7 @@ Use this guide alongside the active build-tool reference loaded in `SKILL.md` wh
   * Mention `happens-before` / `volatile` publication guarantees or `InterruptedException` handling (whether the interrupt flag is restored or propagated) when relevant to callers.
 * **Subclassing, Default Methods & Extension Hooks:**
   * For `protected` hooks on `abstract` or non-`final` classes, state the execution context for implementors—specifically which thread invokes the hook, whether it runs while holding an internal lock, and whether blocking or re-entrant calls back into the superclass are prohibited.
-  * Use `@implSpec` on `interface` `default` methods and template methods to separate required implementation behavior from general caller contracts.
+  * Use a `<p><b>Implementation Requirements:</b>` paragraph on `interface` `default` methods and template methods to separate required implementation behavior from general caller contracts (avoid custom JDK doclet tags such as `@implSpec`, `@implNote`, and `@apiNote`, which cause `googleJavaFormat` to fail).
 * **Lifecycle, Resource Ownership & Exception Atomicity:**
   * For `AutoCloseable` / `Closeable` types, document idempotency of `close()`, whether closing interrupts/cancels in-flight work, and what post-close calls throw (e.g., `IllegalStateException`).
   * State whether failed operations leave object state unchanged (failure atomicity) when mutating stateful components.
@@ -71,7 +71,9 @@ public static final long DEFAULT_TIMEOUT_MS = 5_000L;
  *   <li>Second rule or condition.
  * </ul>
  *
- * @implSpec Normative requirements for subclasses or default-method overrides, if applicable.
+ * <p><b>Implementation Requirements:</b> Normative requirements for subclasses or default-method
+ * overrides, if applicable.
+ *
  * @param <T> type parameter role and nullability bounds
  * @param paramName constraints, units, time domain, and {@code @Nullable} semantics
  * @return return value across normal and edge cases, including when {@code null} is returned
@@ -83,16 +85,16 @@ public static final long DEFAULT_TIMEOUT_MS = 5_000L;
 
 ### Standard Tag Order
 Always write block tags in standard Javadoc order:
-1. `@implSpec` / `@implNote` / `@apiNote` — Use `@implSpec` for normative default-method or subclassing requirements; use `@implNote` / `@apiNote` sparingly for non-normative clarifications.
-2. `@param <T>` — Document every type parameter on generic classes, interfaces, and methods (note if `<T extends @Nullable Object>` allows nullable type arguments).
-3. `@param name` — Document every parameter (or `record` component) in declaration order. Omit repeating the parameter name; describe constraints, units, time domain, and `@Nullable` handling.
-4. `@return` — Omit for `void` methods and constructors. Describe what is returned across normal and empty/edge cases, explaining when `null` is returned if annotated with `@Nullable`.
-5. `@throws` — Document every checked exception and every explicitly thrown unchecked exception (`IllegalArgumentException`, `IllegalStateException`, `NullPointerException`, `UnsupportedOperationException`, `ArithmeticException`, etc.) with the exact trigger condition.
-6. `@see` — Valid on types, members, constructors, and fields for closely related alternatives not already linked inline. Write bare references without `{...}` (e.g., `@see RelatedType`, `@see #localMember()`, `@see RelatedType#member()`, or `@see com.example.pkg`).
-7. `@since` — Include only when the project already uses `@since` tags or the user specifies a version.
-8. `@deprecated` — Explain why it is deprecated, whether `forRemoval = true` applies, and link the replacement with `{@link ...}`.
+1. `@param <T>` — Document every type parameter on generic classes, interfaces, and methods (note if `<T extends @Nullable Object>` allows nullable type arguments).
+2. `@param name` — Document every parameter (or `record` component) in declaration order. Omit repeating the parameter name; describe constraints, units, time domain, and `@Nullable` handling.
+3. `@return` — Omit for `void` methods and constructors. Describe what is returned across normal and empty/edge cases, explaining when `null` is returned if annotated with `@Nullable`.
+4. `@throws` — Document every checked exception and every explicitly thrown unchecked exception (`IllegalArgumentException`, `IllegalStateException`, `NullPointerException`, `UnsupportedOperationException`, `ArithmeticException`, etc.) with the exact trigger condition.
+5. `@see` — Valid on types, members, constructors, and fields for closely related alternatives not already linked inline. Write bare references without `{...}` (e.g., `@see RelatedType`, `@see #localMember()`, `@see RelatedType#member()`, or `@see com.example.pkg`).
+6. `@since` — Include only when the project already uses `@since` tags or the user specifies a version.
+7. `@deprecated` — Explain why it is deprecated, whether `forRemoval = true` applies, and link the replacement with `{@link ...}`.
 
 ### `googleJavaFormat` (AOSP 4-space) & `doclint` Safe Conventions
+* **Standard Tags Only:** Never use custom JDK doclet tags (`@implSpec`, `@implNote`, `@apiNote`). `googleJavaFormat`'s strict Javadoc parser rejects non-standard block tags and aborts formatting, and `doclint` flags them unless custom `-tag` options are configured. Use `<p><b>Implementation Requirements:</b>`, `<p><b>Implementation Note:</b>`, or `<p><b>API Note:</b>` prose sections instead.
 * **Valid HTML5 / `doclint` Markup:** `googleJavaFormat` parses Javadoc HTML strictly and aborts formatting on malformed markup, while `javac`/`javadoc` `doclint` rejects invalid tags. Always escape `<`, `>`, and `&` outside `{@code ...}`, use `<p>` (never self-closing `<p/>` or raw `<br>`), and close container tags (`<ul>`/`</ul>`, `<pre>`/`</pre>`). Note: `<li>` items do not require closing `</li>` in HTML5 `doclint` (`googleJavaFormat` strips `</li>` automatically).
 * **`{@code ...}`:** Use for Java keywords, `null`, `true`/`false`, parameter names, literal values, and short inline expressions (e.g., `{@code List<String>}`).
 * **`{@link ...}` vs `{@linkplain ...}`:** Use `{@link Type#member(ParamType)}` on the **first mention** of an accessible type or member in a Javadoc block; use `{@code Type}` on subsequent mentions in the same block. Use `{@linkplain ...}` when linking with descriptive prose instead of code font.
@@ -121,5 +123,5 @@ import org.jspecify.annotations.Nullable;
 
 ## 5. Post-Edit Verification, Audit & LLM-Doc Sync Handoff
 * **Spotless & `doclint` Verification:** After writing or updating Javadocs, run `mvn spotless:apply` or `./gradlew spotlessApply` (or `spotless:check` / `spotlessCheck` during read-only audits) if Spotless is configured, and run `mvn javadoc:javadoc` or `./gradlew javadoc` if configured to confirm zero `doclint` warnings or errors.
-* **Javadoc Audit Checklist:** Check for missing coverage on `public` types/members, `record` headers, and `protected` members of non-`final` `public` classes; JSpecify drift (`null` behavior documented without `@Nullable`, `@Nullable` missing `null` semantics, or missing `@NullMarked` on `package-info.java`); `@param`/`@return`/`@throws` signature drift; missing lock/re-entrancy contracts on `protected` hooks and `@FunctionalInterface` callbacks; broken `{@link ...}` or `@see` targets; missing trailing periods on first sentences; unescaped `<`/`>`/`&` or invalid HTML tags (`<p/>`, `<br>`); and `@deprecated` tags missing a replacement pointer.
+* **Javadoc Audit Checklist:** Check for missing coverage on `public` types/members, `record` headers, and `protected` members of non-`final` `public` classes; JSpecify drift (`null` behavior documented without `@Nullable`, `@Nullable` missing `null` semantics, or missing `@NullMarked` on `package-info.java`); `@param`/`@return`/`@throws` signature drift; missing lock/re-entrancy contracts on `protected` hooks and `@FunctionalInterface` callbacks; broken `{@link ...}` or `@see` targets; missing trailing periods on first sentences; non-standard block tags (`@implSpec`, `@implNote`, `@apiNote`), unescaped `<`/`>`/`&`, or invalid HTML tags (`<p/>`, `<br>`); and `@deprecated` tags missing a replacement pointer.
 * **Post-Edit LLM-Doc Sync:** If `<entry_file>`, `<index_file>`, or `<package_path>/*.txt` exist in the repository after editing Javadocs, ask the user whether to sync LLM docs (and load [Maintainer Guide](maintainer.md) + [Writer Guide](writer.md) if confirmed or requested upfront).
