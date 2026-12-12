@@ -181,9 +181,10 @@ public interface DelayerService extends AutoCloseable {
      * Subsequent delays on a canceled delayer fail until {@link #reset()} is called.
      *
      * @param thread the target thread
-     * @return {@code true} if cancellation was initiated for the delayer or retained during
-     *     provisioning; {@code false} if no delayer is registered or being provisioned, or it is
-     *     already canceled or interrupted
+     * @return {@code true} if cancellation was initiated for the delayer or first retained during
+     *     provisioning; {@code false} if no delayer is registered or being provisioned, a request
+     *     was already retained during provisioning, or the delayer is already canceled or
+     *     interrupted
      * @throws NullPointerException if {@code thread} is {@code null}
      * @throws IllegalStateException if this service is closed
      */

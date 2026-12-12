@@ -415,6 +415,8 @@ class AbstractDelayerServiceTest {
             try {
                 assertTrue(provisioning.await(2, TimeUnit.SECONDS));
                 canceled = service.cancel(worker);
+                assertFalse(
+                        service.cancel(worker), "repeated request should not be retained again");
             } finally {
                 allowProvisioningToFinish.countDown();
                 if (!canceled && enteredDelay.await(2, TimeUnit.SECONDS)) {
