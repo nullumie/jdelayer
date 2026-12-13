@@ -16,7 +16,7 @@ For behavioral public APIs, follow a three-tier skeletal implementation hierarch
 
 Always organize members inside classes, interfaces, enums, and records in this exact top-to-bottom order (use standard Java default visibility with no modifier and never add `/* package-private */` comments):
 
-1. **Nested types** (`class`, `interface`, `record`, `enum`)
+1. **Nested types** (`class`, `interface`, `record`, `enum`) — *Exception: If a nested type references any constant from its enclosing type, declare all constants used by the nested type at the very top of the enclosing type (above the nested types) so they are initialized and visible before the nested type definition.*
 2. **`private static final` constants**
 3. **`protected static final` constants**
 4. **Default `static final` constants**

@@ -46,6 +46,8 @@ import org.jspecify.annotations.Nullable;
  */
 public abstract class AbstractDelayerService implements DelayerService, AutoCloseable {
 
+    private static final String NULL_DELAYER_MSG = "onProvideDelayer must not return null";
+
     private static final class DelayerEntry {
 
         private @Nullable Delayer delayer;
@@ -92,7 +94,6 @@ public abstract class AbstractDelayerService implements DelayerService, AutoClos
         }
     }
 
-    private static final String NULL_DELAYER_MSG = "onProvideDelayer must not return null";
     private static final String SHUTDOWN_MSG = "DelayerService has been closed";
     private static final String NULL_TIME_UNIT_MSG = "TimeUnit must not be null";
 
