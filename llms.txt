@@ -12,6 +12,7 @@
 * **Java Version:** Java 21+
 * **License:** GNU Lesser General Public License v3.0 only (`LGPL-3.0-only`)
 * **Runtime Dependencies:** None; JSpecify is `provided` for nullness annotations.
+* **JPMS Module:** `io.github.nullumie.jdelayer`
 
 ### Maven
 
