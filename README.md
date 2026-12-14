@@ -42,8 +42,6 @@ implementation 'io.github.nullumie:jdelayer:2.0.0'
 
 ### Java Platform Module System (JPMS)
 
-Named modules can depend on JFrameRate with this declaration:
-
 ```java
 module com.example.application {
     requires io.github.nullumie.jdelayer;
