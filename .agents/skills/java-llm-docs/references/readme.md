@@ -6,6 +6,7 @@ Use this guide alongside the active build-tool reference loaded in `SKILL.md` wh
 * **Read-Only Config:** Use `<entry_file>`, `<index_file>`, `<package_path>`, and `exclude_packages` already resolved in `SKILL.md` §1. Never create or modify `.agents/settings.json` during `README.md` runs.
 * **Human-Developer Lens:** Focus on quick evaluation, installation, and idiomatic usage. Never dump exhaustive API tables or multi-paragraph AI agent tutorials (that belongs in `<entry_file>` / `<index_file>`).
 * **Published Modules & Metadata Truth:** Rely on the active build-tool reference (`maven.md` or `gradle.md`) for published modules, BOMs, coordinates (`groupId`, `artifactId`, `version`), Java release version, runtime dependencies, and license metadata (matching `LICENSE.md`, `LICENSE`, or `licences/**`/`licenses/**` at the repository root).
+* **JPMS Module Truth:** Inspect `module-info.java` (or `Automatic-Module-Name` in build/manifest configuration) for every published module. Whenever explicit JPMS modules or automatic module names exist, include a `### Java Platform Module System (JPMS)` subsection at the end of `## Installation` showing the exact `requires` directives (and list module names in `## Modules` for multi-module repos). Promote it to a top-level `## Java Platform Module System (JPMS)` section only if the library requires non-trivial JPMS configuration (such as `opens` directives for reflection, `uses`/`provides` SPI wiring, or split-package caveats); omit it completely if the library provides neither `module-info.java` nor `Automatic-Module-Name`.
 * **Compilable, Non-Excluded Examples:** Every Java snippet in `README.md` must use real, exported public types (respecting JPMS `module-info.java` and `"java-llm-docs.exclude_packages"`), exact method signatures, and valid imports verified against `src/main/java` and `src/test/java`—never pseudo-code or unverified methods.
 * **No Fabricated URLs:** Never invent external documentation URLs (e.g., `javadoc.io` or GitHub Pages) unless explicitly configured in the build file or already present in `README.md`.
 * **Surgical Edits:** When updating an existing `README.md`, preserve existing badges, custom phrasing, and overall structure across untouched sections—modifying only impacted sections while enforcing the standardized `## Documentation` and `## License` formats.
@@ -20,13 +21,13 @@ Use this guide alongside the active build-tool reference loaded in `SKILL.md` wh
 ## 3. Execution Workflows
 
 ### A. Write / Update Workflow
-1. **Inspect Context:** Read `AGENTS.md` (if present), existing `README.md` completely (to preserve style/badges), `<entry_file>` / `<index_file>` (if present, for entry-point overview), and `src/main/java` / `src/test/java` for verified code examples. Discover human-facing guides in the root and `docs/`.
-2. **Draft or Update:** Use **Variant A** for 1 published artifact, or **Variant B** for 2+ artifacts (displaying full `groupId:artifactId:version` coordinates in `## Modules` if any submodule overrides root coordinates). Update only impacted sections while enforcing standardized `## Documentation` and `## License` formats.
-3. **Verify:** Confirm coordinates/versions match the build files, verify Java snippets against `src/main/java`, and ensure all relative links resolve to real files on disk.
+1. **Inspect Context:** Read `AGENTS.md` (if present), existing `README.md` completely (to preserve style/badges), `<entry_file>` / `<index_file>` (if present, for entry-point overview), `module-info.java` / manifest module names, and `src/main/java` / `src/test/java` for verified code examples. Discover human-facing guides in the root and `docs/`.
+2. **Draft or Update:** Use **Variant A** for 1 published artifact, or **Variant B** for 2+ artifacts (displaying full `groupId:artifactId:version` coordinates in `## Modules` if any submodule overrides root coordinates). Update only impacted sections while enforcing standardized JPMS placement (when applicable), `## Documentation`, and `## License` formats.
+3. **Verify:** Confirm coordinates/versions match the build files, verify JPMS module names against `module-info.java`, verify Java snippets against `src/main/java`, and ensure all relative links resolve to real files on disk.
 
 ### B. Audit & Auto-Repair Workflow
-Check `README.md` against build files, `src/main/java`, and disk paths, grouping findings by severity:
-* **`VERSION_DRIFT` / `METADATA_DRIFT`:** `groupId`, `artifactId`(s), `version`, BOM coordinates, Java release version, or license in `README.md` does not match the build files or license file.
+Check `README.md` against build files, `module-info.java`, `src/main/java`, and disk paths, grouping findings by severity:
+* **`VERSION_DRIFT` / `METADATA_DRIFT`:** `groupId`, `artifactId`(s), `version`, BOM coordinates, Java release version, JPMS module name(s), or license in `README.md` does not match the build files, `module-info.java`, or license file.
 * **`BROKEN_EXAMPLE`:** Java code block uses non-existent/renamed types or signatures, unexported types, or packages excluded by `"java-llm-docs.exclude_packages"`.
 * **`BROKEN_LINK` / `MISSING_DOC_LINK`:** Relative link points to a missing file, or an existing human guide (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `docs/*.md`) or existing LLM doc (`<entry_file>`, `<index_file>`) is omitted from `## Documentation`.
 * **`FORMAT_DRIFT`:** `## Documentation` or `## License` deviates from the standardized structure, or fabricated external URLs appear.
@@ -74,6 +75,14 @@ implementation("groupId:artifactId:version")
 implementation 'groupId:artifactId:version'
 ```
 
+### Java Platform Module System (JPMS)
+*(Include when `module-info.java` or `Automatic-Module-Name` is present; promote to `##` only if `opens`/`uses` caveats apply)*
+```java
+module <your.app.module> {
+    requires <module.name>;
+}
+```
+
 ## Quick Start
 [Short, self-contained Java example showing the primary happy-path workflow.]
 
@@ -109,11 +118,11 @@ Licensed under the [<License Name>](<license_file>).
 
 ## Modules
 
-| Artifact ID | Description |
-| :--- | :--- |
-| `<project>-bom` *(if present)* | Maven BOM for aligning dependency versions across modules |
-| `<project>-core` | Core APIs and default implementations |
-| `<project>-<ext>` | Optional integration or extension module |
+| Artifact ID | JPMS Module *(if modular)* | Description |
+| :--- | :--- | :--- |
+| `<project>-bom` *(if present)* | — | Maven BOM for aligning dependency versions across modules |
+| `<project>-core` | `<group.project.core>` | Core APIs and default implementations |
+| `<project>-<ext>` | `<group.project.ext>` | Optional integration or extension module |
 
 ## Installation
 
@@ -148,6 +157,15 @@ implementation("groupId:...-core:version")
 ```groovy
 implementation platform('groupId:...-bom:version') // if BOM exists
 implementation 'groupId:...-core:version'
+```
+
+### Java Platform Module System (JPMS)
+*(Include when `module-info.java` or `Automatic-Module-Name` is present; promote to `##` only if `opens`/`uses` caveats apply)*
+```java
+module com.example.application {
+    requires <group.project.core>;
+    // requires <group.project.ext>;
+}
 ```
 
 ## Quick Start

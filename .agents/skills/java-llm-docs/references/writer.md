@@ -3,7 +3,7 @@
 Use this guide alongside the active build-tool reference loaded in `SKILL.md` when generating or rewriting `<entry_file>`, `<index_file>`, or `<package_path>/<full.package.name>.txt`.
 
 ## 1. Source & Contract Inspection
-1. **Metadata & Modules:** Read project coordinates, Java release version, runtime dependencies, and published modules directly from the build files defined in the active build-tool reference. Any omitted field on a child module (`name`, `description`, `groupId`, `version`, `license`) inherits from the root build file.
+1. **Metadata & Modules:** Read project coordinates, Java release version, JPMS module names (`module-info.java` or `Automatic-Module-Name`), runtime dependencies, and published modules directly from the build files and source layout defined in the active build-tool reference. Any omitted field on a child module (`name`, `description`, `groupId`, `version`, `license`) inherits from the root build file.
 2. **Package-Level Atomicity (Target Resolution):**
    * If the user names a specific module, package, class, or `.java` file path, resolve its enclosing Java package(s) first.
    * Always read **every** `.java` file in each target package under `src/main/java/` or `<module>/src/main/java/` (plus `module-info.java` and matching `src/test/java/` tests), regenerate the entire `<package_path>/<full.package.name>.txt` file, and reconcile `<index_file>` (and `<entry_file>` if missing).
@@ -21,8 +21,8 @@ Use this guide alongside the active build-tool reference loaded in `SKILL.md` wh
 Concise dependency and routing guide. **Do not include detailed Java code examples.**
 
 * **Summary & Agent Instruction Blockquote:** Populate the first blockquote line with the build-file description if present (or a concise 1–2 sentence summary verified from the codebase), followed immediately by `> **Agent Instruction:** ...` declaring the file as an LLM-facing API reference and routing agents to `<index_file>`.
-* **Single-Module Layout (1 Published Artifact):** Fold `Artifact ID` and `Runtime Dependencies` directly into `Installation & Requirements`.
-* **Multi-Module Layout (2+ Published Artifacts):** Replace single `Artifact ID` / `Runtime Dependencies` lines with a `Published Modules` table (`Artifact ID | Description | Runtime Dependencies`) using published module metadata (`description`, `name`, `groupId`, `artifactId`, `version`, `license`) and include BOM dependency management if a BOM exists. If a published module overrides the root `groupId`, `version`, or `license`, display its full `groupId:artifactId:version` coordinate (and module license) in the `Published Modules` table.
+* **Single-Module Layout (1 Published Artifact):** Fold `Artifact ID`, `JPMS Module` (when `module-info.java` or `Automatic-Module-Name` exists), and `Runtime Dependencies` directly into `Installation & Requirements`.
+* **Multi-Module Layout (2+ Published Artifacts):** Replace single `Artifact ID` / `Runtime Dependencies` lines with a `Published Modules` table (`Artifact ID | Description | Runtime Dependencies`, adding a `JPMS Module` column when modules define `module-info.java` or `Automatic-Module-Name`) using published module metadata (`description`, `name`, `groupId`, `artifactId`, `version`, `license`) and include BOM dependency management if a BOM exists. If a published module overrides the root `groupId`, `version`, or `license`, display its full `groupId:artifactId:version` coordinate (and module license) in the `Published Modules` table.
 
 ````markdown
 # <Library Name>
@@ -34,6 +34,7 @@ Concise dependency and routing guide. **Do not include detailed Java code exampl
 * **Root Package:** `<common_base_package>` *(compute the longest common package prefix across all exported public packages in `src/main/java` / `<module>/src/main/java`; omit this bullet if packages share no common prefix)*
 * **Group ID:** `<groupId>`
 * **Artifact ID:** `<artifactId>` *(in multi-module repos, use the Published Modules table instead)*
+* **JPMS Module:** `<module.name>` *(include only when `module-info.java` or `Automatic-Module-Name` is present; in multi-module repos, include in the Published Modules table instead)*
 * **Version:** `<version>`
 * **Java Version:** Java `<java_release>`+
 * **License:** [License Name] (`<SPDX-Identifier>`)

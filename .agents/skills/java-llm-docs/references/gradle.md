@@ -11,6 +11,7 @@ Use this reference when `build.gradle` or `build.gradle.kts` is present at the r
   * For single-module projects, treat the root project as the sole published artifact (unless `maven-publish` is explicitly disabled).
   * For multi-module builds, inspect `include(...)` statements in `settings.gradle(.kts)` and include all subprojects applying `java-library` or `java` with `maven-publish` configured (excluding `:benchmarks`, `:samples`, `:test-utils`, or subprojects without publishing tasks). Record each subproject's `name`, `description`, `group`, `artifactId` (defaulting to the subproject name unless overridden in `publishing.publications`), `version`, and license.
   * Identify any `java-platform` BOM subproject if present.
+* **JPMS Module Discovery:** For each published JAR module, check `src/main/java/module-info.java` (or `<module>/src/main/java/module-info.java`) for `module <name>`, or `tasks.jar` / `jar` manifest attributes for `Automatic-Module-Name` in `build.gradle(.kts)`.
 * **Runtime Dependencies:** Inspect `dependencies { ... }` in each documented `build.gradle(.kts)` and record only `api`, `implementation`, and `runtimeOnly` configurations (exclude `testImplementation`, `testRuntimeOnly`, `testCompileOnly`, and `compileOnly`).
 
 ## 2. Unlisted Dependency Lookup (`-sources.jar` Fallback)

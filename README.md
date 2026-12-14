@@ -40,6 +40,16 @@ implementation("io.github.nullumie:jdelayer:2.0.0")
 implementation 'io.github.nullumie:jdelayer:2.0.0'
 ```
 
+### Java Platform Module System (JPMS)
+
+Named modules can depend on JFrameRate with this declaration:
+
+```java
+module com.example.application {
+    requires io.github.nullumie.jdelayer;
+}
+```
+
 ## Quick Start
 
 `DelayerService` creates a delayer for each thread on its first delay request. Close the service when it is no longer needed.
